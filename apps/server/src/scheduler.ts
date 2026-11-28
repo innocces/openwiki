@@ -1,0 +1,408 @@
+// 调度器：持久化任务队列 + 额度暂停/续跑 + 模型失效处理（设计文档 §3.3、§3.2）。
+// 状态机：queued → running → done | (waiting_quota ↔ queued) | model_expired/needs_attention → user resolves
+import { db, cfg, touch } from "./db.ts";
+import { publish } from "./events.ts";
+import { classifyError, nextQuotaResetIso } from "./llm/classify.ts";
+import { fetchFreeModels, recommend, type ModelInfo } from "./llm/opencode.ts";
+import { ingestLocal, ingestRemote, readFilesCapped } from "./pipeline/ingest.ts";
+import { generateStructure, generatePage, type PagePlan } from "./pipeline/llmtask.ts";
+import { indexRepo } from "./pipeline/indexer.ts";
+import { getSetting, setSetting } from "./db.ts";
+
+const TRANSIENT_MAX = 3;
+
+let runningJobId: number | null = null;
+let quotaTimers = new Map<number, ReturnType<typeof setTimeout>>();
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+export function start() {
+  recover();
+  // 测试钩子：无网环境固定推荐模型
+  const testRec = Deno.env.get("OPENWIKI_TEST_RECOMMENDED_MODEL");
+  if (testRec) setSetting("recommended_model", testRec);
+  void pollModels(); // 启动即巡检一次
+  pollTimer = setInterval(() => void pollModels(), cfg().modelPollIntervalMs);
+  tick();
+}
+
+export function stop() {
+  if (pollTimer) clearInterval(pollTimer);
+  for (const t of quotaTimers.values()) clearTimeout(t);
+  quotaTimers = new Map();
+}
+
+/** 崩溃恢复：running → queued（断点续跑与额度续跑共用同一 checkpoint 机制） */
+function recover() {
+  const d = db();
+  d.prepare("UPDATE job_step SET status='pending' WHERE status='running'").run();
+  d.prepare("UPDATE job SET status='queued' WHERE status='running'").run();
+  // 未到期的额度等待保持原状并重新挂定时器
+  const rows = d.prepare(
+    "SELECT id, resume_at FROM job WHERE status='waiting_quota' AND resume_at IS NOT NULL",
+  ).all() as { id: number; resume_at: string }[];
+  for (const r of rows) scheduleQuotaResume(r.id, r.resume_at);
+  // 已到期的额度等待 → 直接重新排队
+  d.prepare(
+    "UPDATE job SET status='queued', resume_at=NULL WHERE status='waiting_quota' AND resume_at <= datetime('now')",
+  ).run();
+}
+
+function jobEvent(jobId: number, status: string, detail?: string) {
+  const job = db().prepare("SELECT progress_json FROM job WHERE id=?").get(jobId) as
+    | { progress_json: string }
+    | undefined;
+  publish({
+    type: "job:update",
+    jobId,
+    status,
+    progress: job ? JSON.parse(job.progress_json || "{}") : {},
+    detail,
+  });
+}
+
+// ---------- 队列驱动 ----------
+
+export function tick() {
+  if (runningJobId !== null) return;
+  const next = db().prepare(
+    "SELECT id FROM job WHERE status='queued' ORDER BY id LIMIT 1",
+  ).get() as { id: number } | undefined;
+  if (next) void runJob(next.id);
+}
+
+async function runJob(jobId: number) {
+  runningJobId = jobId;
+  try {
+    await executeJob(jobId);
+  } catch (e) {
+    // executeJob 内部已处理分类；此处兜底
+    touch("job", jobId, { status: "error", error: String((e as Error).message).slice(0, 2000) });
+    jobEvent(jobId, "error", String((e as Error).message));
+  } finally {
+    runningJobId = null;
+    setTimeout(tick, 100);
+  }
+}
+
+async function executeJob(jobId: number) {
+  const d = db();
+  const job = d.prepare("SELECT * FROM job WHERE id=?").get(jobId) as unknown as JobRow | undefined;
+  if (!job || job.status === "cancelled") return;
+  touch("job", jobId, { status: "running" });
+  jobEvent(jobId, "running");
+
+  // 每轮重新取步骤：页面步骤由 structure 完成后动态创建（deepwiki 模式）
+  for (;;) {
+    const steps = d.prepare("SELECT * FROM job_step WHERE job_id=? ORDER BY seq").all(jobId) as unknown as StepRow[];
+    if (!steps.length) {
+      insertStep(jobId, 0, "ingest", "摄入仓库（repomix 打包）");
+      insertStep(jobId, 1, "structure", "生成 wiki 结构");
+      continue;
+    }
+    const next = steps.find((s) => s.status !== "done" && s.status !== "cancelled");
+    if (!next) break; // 全部完成
+    const job2 = d.prepare("SELECT * FROM job WHERE id=?").get(jobId) as unknown as JobRow | undefined;
+    if (!job2) break;
+    const outcome = await executeStep(job2, next);
+    if (outcome === "pause" || outcome === "abort") return; // waiting_quota / needs_attention：任务挂起
+    // continue → 回到循环重试该步（瞬时重试 / 模型已切换）
+  }
+
+  touch("job", jobId, { status: "done" });
+  d.prepare("UPDATE repo SET status='ready' WHERE id=?").run(job.repo_id);
+  jobEvent(jobId, "done");
+  publish({ type: "repo:update", repoId: job.repo_id, status: "ready" });
+}
+
+type Outcome = "continue" | "pause" | "abort";
+
+async function executeStep(job: JobRow, step: StepRow): Promise<Outcome> {
+  const d = db();
+  touch("job_step", step.id, { status: "running", model: job.model });
+  publish({ type: "step:update", jobId: job.id, stepId: step.id, status: "running", title: step.title });
+
+  const onEvent = (e: { kind: string; text: string }) => {
+    publish({ type: "step:update", jobId: job.id, stepId: step.id, status: "running", title: step.title, detail: e.text.slice(0, 200) });
+  };
+
+  try {
+    const output = await dispatchStep(job, step, onEvent);
+    touch("job_step", step.id, { status: "done", output: output.slice(0, 100_000) });
+    updateProgress(job.id, step);
+    publish({ type: "step:update", jobId: job.id, stepId: step.id, status: "done", title: step.title });
+    return "continue";
+  } catch (e) {
+    return handleStepError(job, step, e);
+  }
+}
+
+async function dispatchStep(job: JobRow, step: StepRow, onEvent: (e: { kind: string; text: string }) => void): Promise<string> {
+  const repo = db().prepare("SELECT * FROM repo WHERE id=?").get(job.repo_id) as unknown as RepoRow;
+  switch (step.kind) {
+    case "ingest": {
+      const result = repo.source_type === "remote"
+        ? await ingestRemote(repo.id, repo.source_url!, (m) => onEvent({ kind: "status", text: m }))
+        : await ingestLocal(repo.id, repo.local_path!, (m) => onEvent({ kind: "status", text: m }));
+      db().prepare("UPDATE repo SET status='ingested' WHERE id=?").run(repo.id);
+      publish({ type: "repo:update", repoId: repo.id, status: "ingested" });
+      return JSON.stringify(result);
+    }
+    case "structure": {
+      const ingest = JSON.parse(stepOutput(job.id, "ingest")) as IngestLike;
+      const existing = job.enhance ? (ingest.existingWiki ?? []) : [];
+      const plans = await generateStructure(job.model!, repo.name, ingest.tree, ingest.readme, existing, onEvent);
+      persistPlans(repo.id, job.id, plans);
+      return JSON.stringify({ pageCount: plans.length, enhanced: existing.length > 0 });
+    }
+    case "page": {
+      const plan = JSON.parse(step.input!) as PagePlan;
+      const ingest = JSON.parse(stepOutput(job.id, "ingest")) as IngestLike;
+      const parents = plan.parent_key ? collectParentSummaries(repo.id, plan.parent_key) : [];
+      const files = await readFilesCapped(ingest.localPath, plan.file_refs);
+      // enhance 模式：把标题最接近的现有页原文作为升级参考
+      const existingOriginal = job.enhance
+        ? (ingest.existingWiki ?? []).find((w) =>
+            w.title === plan.title || w.path.includes(plan.key) || plan.title.includes(w.title)
+          )?.content ?? null
+        : null;
+      const md = await generatePage(job.model!, repo.name, plan, files, parents, existingOriginal, onEvent);
+      db().prepare(
+        "UPDATE wiki_page SET content_md=?, status='done', updated_at=datetime('now') WHERE repo_id=? AND page_key=?",
+      ).run(md, repo.id, plan.key);
+      publish({ type: "page:update", repoId: repo.id, pageKey: plan.key, status: "done" });
+      return JSON.stringify({ chars: md.length });
+    }
+    case "index": {
+      const ingest = JSON.parse(stepOutput(job.id, "ingest")) as IngestLike;
+      const count = await indexRepo(repo.id, ingest.localPath, ingest.files);
+      return JSON.stringify({ chunks: count });
+    }
+    default:
+      throw new Error(`未知步骤类型 ${step.kind}`);
+  }
+}
+
+interface IngestLike {
+  localPath: string;
+  packedPath: string;
+  files: string[];
+  tree: string;
+  stats: { totalFiles: number; totalCharacters: number; totalTokens: number };
+  suspicious: string[];
+  readme: string | null;
+  existingWiki?: { path: string; title: string; content: string }[];
+}
+
+interface JobRow {
+  id: number; repo_id: number; kind: string; status: string;
+  model: string | null; always_recommended: number; enhance: number;
+  progress_json: string; error: string | null; resume_at: string | null;
+}
+interface StepRow {
+  id: number; job_id: number; seq: number; kind: string; title: string;
+  status: string; input: string | null; output: string | null; error: string | null;
+}
+interface RepoRow {
+  id: number; name: string; source_type: string; source_url: string | null; local_path: string | null; status: string;
+}
+
+function stepOutput(jobId: number, kind: string): string {
+  const row = db().prepare(
+    "SELECT output FROM job_step WHERE job_id=? AND kind=? AND status='done' ORDER BY seq DESC LIMIT 1",
+  ).get(jobId, kind) as { output: string } | undefined;
+  if (!row) throw new Error(`前置步骤 ${kind} 未完成`);
+  return row.output;
+}
+
+function collectParentSummaries(repoId: number, pageKey: string): string[] {
+  const out: string[] = [];
+  let cur = pageKey;
+  for (let i = 0; i < 5; i++) {
+    const p = db().prepare("SELECT parent_key, title, summary FROM wiki_page WHERE repo_id=? AND page_key=?")
+      .get(repoId, cur) as { parent_key: string | null; title: string; summary: string | null } | undefined;
+    if (!p) break;
+    out.unshift(`${p.title}：${p.summary ?? ""}`);
+    if (!p.parent_key) break;
+    cur = p.parent_key;
+  }
+  return out;
+}
+
+function persistPlans(repoId: number, jobId: number, plans: PagePlan[]) {
+  const d = db();
+  d.prepare("DELETE FROM wiki_page WHERE repo_id=? AND status='planned'").run(repoId);
+  const ins = d.prepare(`
+    INSERT INTO wiki_page(repo_id, page_key, title, parent_key, order_idx, summary, file_refs, status)
+    VALUES(?,?,?,?,?,?,?, 'planned')
+    ON CONFLICT(repo_id, page_key) DO UPDATE SET
+      title=excluded.title, parent_key=excluded.parent_key, order_idx=excluded.order_idx,
+      summary=excluded.summary, file_refs=excluded.file_refs, updated_at=datetime('now')
+  `);
+  let seq = 0;
+  plans.forEach((p, i) => {
+    ins.run(repoId, p.key, p.title, p.parent_key, i, p.summary, JSON.stringify(p.file_refs));
+    // 已完成的页面不重建步骤（断点续跑：重跑 structure 不重复烧额度）
+    const existing = d.prepare(
+      "SELECT status FROM wiki_page WHERE repo_id=? AND page_key=?",
+    ).get(repoId, p.key) as { status: string } | undefined;
+    if (existing?.status !== "done") {
+      const nextSeq = 2 + seq;
+      if (!d.prepare("SELECT 1 FROM job_step WHERE job_id=? AND kind='page' AND json_extract(input,'$.key')=?")
+        .get(jobId, p.key)) {
+        insertStep(jobId, nextSeq, "page", `生成页面：${p.title}`, JSON.stringify(p));
+        seq++;
+      }
+    }
+  });
+  // index 步骤置于所有页面之后
+  const maxSeq = d.prepare("SELECT MAX(seq) m FROM job_step WHERE job_id=?").get(jobId) as { m: number | null };
+  if (!d.prepare("SELECT 1 FROM job_step WHERE job_id=? AND kind='index'").get(jobId)) {
+    insertStep(jobId, (maxSeq.m ?? 1) + 1, "index", "建立本地检索索引");
+  }
+}
+
+function insertStep(jobId: number, seq: number, kind: string, title: string, input?: string) {
+  db().prepare(
+    "INSERT INTO job_step(job_id, seq, kind, title, input) VALUES(?,?,?,?,?)",
+  ).run(jobId, seq, kind, title, input ?? null);
+}
+
+function updateProgress(jobId: number, justDone: StepRow) {
+  const d = db();
+  const total = (d.prepare("SELECT COUNT(*) c FROM job_step WHERE job_id=? AND kind IN ('ingest','structure','page','index')")
+    .get(jobId) as { c: number }).c;
+  const done = (d.prepare("SELECT COUNT(*) c FROM job_step WHERE job_id=? AND status='done'")
+    .get(jobId) as { c: number }).c;
+  const pages = d.prepare("SELECT COUNT(*) c FROM wiki_page WHERE repo_id=(SELECT repo_id FROM job WHERE id=?) AND status='done'")
+    .get(jobId) as { c: number };
+  const progress = {
+    done, total,
+    current: justDone.title,
+    pagesDone: pages.c,
+    pct: total ? Math.round((done / total) * 100) : 0,
+  };
+  touch("job", jobId, { progress_json: JSON.stringify(progress) });
+  jobEvent(jobId, "running");
+}
+
+// ---------- 错误处理：分类 → 等额度 / 等模型 / 重试 ----------
+
+function handleStepError(job: JobRow, step: StepRow, e: unknown): Outcome {
+  const msg = String((e as Error).message ?? e);
+  const cls = classifyError(msg);
+  touch("job_step", step.id, { status: "pending", error: msg.slice(0, 1000) });
+
+  if (cls === "quota_exhausted") {
+    const resumeAt = nextQuotaResetIso();
+    touch("job", job.id, { status: "waiting_quota", resume_at: resumeAt, error: msg.slice(0, 1000) });
+    touch("job_step", step.id, { status: "waiting_quota" });
+    scheduleQuotaResume(job.id, resumeAt);
+    jobEvent(job.id, "waiting_quota", `免费额度耗尽，${resumeAt}（UTC）重置后自动续跑`);
+    return "pause";
+  }
+
+  if (cls === "model_expired") {
+    if (job.always_recommended) {
+      // 简报第 9 条：勾选「始终用推荐模型」→ 自动替换续跑（仅在推荐有效且不同时）
+      const rec = currentRecommendation();
+      if (rec && rec !== job.model) {
+        touch("job", job.id, { model: rec, error: `模型失效自动切换 → ${rec}` });
+        jobEvent(job.id, "running", `模型失效，已自动切换到推荐模型 ${rec}`);
+        return "continue"; // 回到循环重试该步
+      }
+    }
+    touch("job", job.id, { status: "model_expired", error: msg.slice(0, 1000) });
+    jobEvent(job.id, "model_expired", `模型 ${job.model} 已失效，请选择新模型`);
+    return "abort";
+  }
+
+  if (cls === "transient") {
+    const prog = JSON.parse(job.progress_json || "{}") as { attempts?: Record<string, number> };
+    prog.attempts = prog.attempts ?? {};
+    prog.attempts[step.kind] = (prog.attempts[step.kind] ?? 0) + 1;
+    touch("job", job.id, { progress_json: JSON.stringify(prog) });
+    if (prog.attempts[step.kind] <= TRANSIENT_MAX) {
+      jobEvent(job.id, "running", `瞬时错误，重试 ${prog.attempts[step.kind]}/${TRANSIENT_MAX}`);
+      return "continue";
+    }
+  }
+
+  touch("job", job.id, { status: "error", error: msg.slice(0, 2000) });
+  jobEvent(job.id, "error", msg.slice(0, 300));
+  return "abort";
+}
+
+// ---------- 额度重置定时器 ----------
+
+function scheduleQuotaResume(jobId: number, resumeAtIso: string) {
+  const delay = Math.max(0, new Date(resumeAtIso).getTime() - Date.now());
+  const existing = quotaTimers.get(jobId);
+  if (existing) clearTimeout(existing);
+  const t = setTimeout(() => {
+    quotaTimers.delete(jobId);
+    const j = db().prepare("SELECT status FROM job WHERE id=?").get(jobId) as { status: string } | undefined;
+    if (j?.status === "waiting_quota") {
+      touch("job", jobId, { status: "queued", resume_at: null });
+      jobEvent(jobId, "queued", "额度重置窗口到达，任务恢复排队");
+      tick();
+    }
+  }, Math.min(delay + 5000, 2_147_000_000)); // setTimeout 上限防护
+  quotaTimers.set(jobId, t);
+}
+
+// ---------- 模型巡检（简报第 9 条） ----------
+
+function currentRecommendation(): string | null {
+  const raw = getSetting("recommended_model");
+  return raw ?? null;
+}
+
+async function pollModels() {
+  try {
+    const { models, recommended } = await fetchFreeModels();
+    const prev = getSetting("recommended_model");
+    setSetting("recommended_model", recommended?.id ?? "");
+    setSetting("free_models", JSON.stringify(models.map((m) => m.id)));
+    db().prepare(
+      "INSERT INTO model_cache(id, fetched_at, models_json, recommended) VALUES(1, datetime('now'), ?, ?) " +
+        "ON CONFLICT(id) DO UPDATE SET fetched_at=datetime('now'), models_json=excluded.models_json, recommended=excluded.recommended",
+    ).run(JSON.stringify(models), recommended?.id ?? null);
+    publish({ type: "model:update", recommended: recommended?.id ?? null, freeCount: models.length, note: prev && prev !== recommended?.id ? `推荐模型变化：${prev} → ${recommended?.id}` : undefined });
+
+    // 依赖失效模型的挂起任务处理
+    const freeIds = new Set(models.map((m) => m.id));
+    const affected = db().prepare(
+      "SELECT id, model, status, always_recommended FROM job WHERE model IS NOT NULL AND status IN ('queued','waiting_quota','model_expired')",
+    ).all() as { id: number; model: string; status: string; always_recommended: number }[];
+    for (const j of affected) {
+      const short = j.model.split("/").pop() ?? j.model;
+      const dead = ![...freeIds].some((f) => f.includes(short) || short.includes(f.split("/").pop() ?? ""));
+      if (dead && j.status !== "model_expired") {
+        if (j.always_recommended) {
+          if (recommended?.id) {
+            touch("job", j.id, { model: recommended.id });
+            jobEvent(j.id, "queued", `巡检：模型 ${j.model} 已下线，自动切换 ${recommended.id}`);
+          }
+        } else {
+          touch("job", j.id, { status: "model_expired", error: `模型 ${j.model} 已从免费清单下线` });
+          jobEvent(j.id, "model_expired", `模型 ${j.model} 已下线，请选择新模型`);
+        }
+      }
+    }
+  } catch (e) {
+    console.error("[scheduler] 模型巡检失败", (e as Error).message);
+  }
+}
+
+export async function refreshModelsNow(): Promise<{ models: ModelInfo[]; recommended: string | null }> {
+  // 直接拉取完整清单（含上下文长度等元数据），settings 里只存 id 列表作展示缓存
+  const { models, recommended } = await fetchFreeModels();
+  if (models.length) {
+    return { models, recommended: recommended?.id ?? currentRecommendation() };
+  }
+  // 网络不可用：退回缓存的 id 列表（无元数据）
+  const raw = getSetting("free_models");
+  const ids: string[] = raw ? JSON.parse(raw) : [];
+  const fallback = ids.map((id) => ({ id, provider: id.split("/")[0], free: true }));
+  return { models: fallback, recommended: currentRecommendation() };
+}

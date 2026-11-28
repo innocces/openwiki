@@ -1,0 +1,290 @@
+// Wiki 阅读器：目录树 + Markdown 渲染（shiki 代码高亮）+ 生成进度时间线（额度倒计时）。
+import { useEffect, useMemo, useState } from "react";
+import {
+  AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
+  RefreshCw, Sparkles,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { api, type Job, type PageMeta, type Repo, type Step } from "../api.ts";
+import { RepoStatusBadge } from "../App.tsx";
+import { Markdown } from "../components/Markdown.tsx";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Progress, ScrollArea, Tooltip } from "../components/ui/misc.tsx";
+import { cn } from "../lib/utils.ts";
+
+interface RepoDetail {
+  repo: Repo;
+  pages: PageMeta[];
+  jobs: Job[];
+}
+
+export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
+  const { t } = useTranslation();
+  const [detail, setDetail] = useState<RepoDetail | null>(null);
+  const [activePage, setActivePage] = useState<string | null>(null);
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [tick, setTick] = useState(0);
+
+  const job = detail?.jobs[0] ?? null;
+  const repoName = repos.find((r) => r.id === repoId)?.name ?? "";
+
+  const loadDetail = async () => {
+    if (repoId < 0) return;
+    const d = await api<RepoDetail>(`/api/repos/${repoId}`);
+    setDetail(d);
+    if (d.jobs.length) {
+      const j = await api<{ steps: Step[] }>(`/api/jobs/${d.jobs[0].id}`);
+      setSteps(j.steps);
+      if (!activePage && d.pages.some((p) => p.status === "done")) {
+        const first = d.pages.find((p) => p.status === "done");
+        if (first) setActivePage(first.page_key);
+      }
+    }
+  };
+
+  useEffect(() => {
+    setActivePage(null);
+    setSteps([]);
+    void loadDetail();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repoId]);
+
+  useEffect(() => {
+    const active = job && ["running", "queued", "waiting_quota"].includes(job.status);
+    if (!active) return;
+    const t = setInterval(() => {
+      void loadDetail();
+      setTick((x) => x + 1);
+    }, 2000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job?.status, job?.id, tick === -1]);
+
+  const progress = useMemo(() => {
+    if (!job) return { pct: 0, current: "", done: 0, total: 0 };
+    const p = JSON.parse(job.progress_json || "{}") as { pct?: number; current?: string; done?: number; total?: number };
+    const total = p.total ?? steps.length ?? 0;
+    const done = p.done ?? steps.filter((s) => s.status === "done").length;
+    return { pct: total ? Math.round((done / total) * 100) : 0, current: p.current ?? "", done, total };
+  }, [job, steps]);
+
+  if (repoId < 0) {
+    return (
+      <div className="grid h-full place-items-center">
+        <div className="flex max-w-sm flex-col items-center gap-3 rounded-xl border border-dashed p-10 text-center">
+          <BookOpenText className="size-8 text-muted-foreground" />
+          <div className="font-medium">{t("wiki.emptyTitle")}</div>
+          <p className="text-sm text-muted-foreground">{t("wiki.emptyDesc")}</p>
+        </div>
+      </div>
+    );
+  }
+  if (!detail) return <div className="grid h-full place-items-center text-sm text-muted-foreground">{t("wiki.loading")}</div>;
+
+  const repo = detail.repo;
+
+  return (
+    <div className="flex h-full">
+      {/* 目录 + 任务面板 */}
+      <aside className="flex w-72 shrink-0 flex-col border-r bg-sidebar/50">
+        <div className="flex items-center gap-2 px-4 pt-5 pb-3">
+          <span className="truncate font-semibold">{repo.name}</span>
+          <RepoStatusBadge status={repo.status} />
+        </div>
+        <ScrollArea className="flex-1 px-3">
+          <nav className="space-y-0.5 pb-4">
+            {detail.pages.map((p) => (
+              <button
+                key={p.page_key}
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors cursor-pointer",
+                  p.parent_key ? "pl-6" : "",
+                  activePage === p.page_key
+                    ? "bg-primary/12 font-medium text-primary"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  p.status !== "done" && "opacity-60",
+                )}
+                onClick={() => setActivePage(p.page_key)}
+                disabled={p.status !== "done"}
+              >
+                {p.status === "done" ? <CircleCheck className="size-3.5 shrink-0 text-primary/70" /> : <CircleDashed className="size-3.5 shrink-0" />}
+                <span className="truncate">{p.title}</span>
+              </button>
+            ))}
+            {detail.pages.length === 0 && <p className="px-2 py-4 text-xs text-muted-foreground">{t("wiki.structurePending")}</p>}
+          </nav>
+        </ScrollArea>
+        {job && (
+          <JobPanel job={job} steps={steps} progress={progress} onRetry={() => void loadDetail()} />
+        )}
+      </aside>
+
+      {/* 内容 */}
+      <ScrollArea className="flex-1">
+        <div className="mx-auto max-w-3xl px-10 py-8">
+          {activePage ? (
+            <PageReader repoId={repoId} pageKey={activePage} />
+          ) : (
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-12 text-center">
+              <BookOpenText className="size-8 text-muted-foreground" />
+              <p className="text-sm text-muted-foreground">{t("wiki.pickPage")}</p>
+              <div className="w-72">
+                <Progress value={progress.pct} />
+                <p className="mt-2 text-xs text-muted-foreground">{progress.pct}% · {progress.current || "…"}</p>
+              </div>
+            </div>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  );
+}
+
+function JobPanel({ job, steps, progress, onRetry }: {
+  job: Job;
+  steps: Step[];
+  progress: { pct: number; current: string; done: number; total: number };
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="border-t px-4 py-3">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="font-mono text-xs text-muted-foreground">{t("wiki.jobLabel", { kind: job.kind, id: job.id })}</span>
+        <JobStatusChip status={job.status} />
+      </div>
+      <Progress value={progress.pct} className={job.status === "waiting_quota" ? "opacity-90 [&>[data-slot=indicator]]:bg-chart-2" : ""} />
+      <div className="mt-1.5 flex items-center justify-between text-xs text-muted-foreground">
+        <span className="truncate">{progress.current || "…"}</span>
+        <span className="font-mono">{progress.done}/{progress.total}</span>
+      </div>
+
+      {job.status === "waiting_quota" && job.resume_at && <QuotaCountdown resumeAt={job.resume_at} />}
+
+      <div className="mt-3 space-y-0.5">
+        {steps.map((s) => (
+          <div
+            key={s.id}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-2 py-1 text-xs",
+              s.status === "running" && "bg-primary/10",
+              s.status === "waiting_quota" && "bg-chart-2/10",
+              s.status === "error" && "bg-destructive/10",
+            )}
+          >
+            {s.status === "done" ? <CircleCheck className="size-3.5 shrink-0 text-primary" />
+              : s.status === "running" ? <CircleDashed className="size-3.5 shrink-0 animate-spin text-primary" />
+              : s.status === "waiting_quota" ? <AlarmClock className="size-3.5 shrink-0 text-chart-2" />
+              : s.status === "error" ? <CircleX className="size-3.5 shrink-0 text-destructive" />
+              : <CircleDashed className="size-3.5 shrink-0 text-muted-foreground/50" />}
+            <span className="flex-1 truncate text-muted-foreground">{localizedStepTitle(s, t)}</span>
+            {s.error && (
+              <Tooltip content={s.error}>
+                <CircleAlert className="size-3.5 cursor-help text-destructive" />
+              </Tooltip>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {job.model && (
+        <div className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="font-mono">{job.model.split("/")[1]}</span>
+          {job.always_recommended === 1 && (
+            <Badge variant="success" className="gap-1"><Sparkles className="size-3" />{t("wiki.autoFollowRec")}</Badge>
+          )}
+          {job.enhance === 1 && (
+            <Badge variant="warning" className="gap-1"><BookOpenText className="size-3" />{t("wiki.enhanceMode")}</Badge>
+          )}
+        </div>
+      )}
+
+      {["error", "model_expired", "waiting_quota", "needs_attention"].includes(job.status) && (
+        <Button variant="outline" size="sm" className="mt-3 w-full" onClick={onRetry}>
+          <RefreshCw />{job.status === "model_expired" ? t("wiki.retryWithNewModel") : t("wiki.retry")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function localizedStepTitle(s: Step, t: (k: string, o?: Record<string, unknown>) => string): string {
+  switch (s.kind) {
+    case "ingest": return t("steps.ingest");
+    case "structure": return t("steps.structure");
+    case "index": return t("steps.index");
+    case "page": {
+      const stored = s.title.replace(/^生成页面：/, "").replace(/^Generate page: /, "");
+      return t("steps.page", { title: stored });
+    }
+    default: return s.title;
+  }
+}
+
+function JobStatusChip({ status }: { status: string }) {
+  const { t } = useTranslation();
+  const map: Record<string, { variant: "success" | "warning" | "destructive" | "muted" | "secondary"; label: string }> = {
+    done: { variant: "success", label: t("jobStatus.done") },
+    running: { variant: "success", label: t("jobStatus.running") },
+    queued: { variant: "secondary", label: t("jobStatus.queued") },
+    waiting_quota: { variant: "warning", label: t("jobStatus.waiting_quota") },
+    model_expired: { variant: "destructive", label: t("jobStatus.model_expired") },
+    needs_attention: { variant: "destructive", label: t("jobStatus.needs_attention") },
+    error: { variant: "destructive", label: t("jobStatus.error") },
+    cancelled: { variant: "muted", label: t("jobStatus.cancelled") },
+  };
+  const s = map[status] ?? { variant: "muted" as const, label: status };
+  return <Badge variant={s.variant}>{s.label}</Badge>;
+}
+
+function QuotaCountdown({ resumeAt }: { resumeAt: string }) {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const remain = Math.max(0, new Date(resumeAt).getTime() - now);
+  const h = Math.floor(remain / 3_600_000);
+  const m = Math.floor((remain % 3_600_000) / 60_000);
+  const s = Math.floor((remain % 60_000) / 1000);
+  return (
+    <div className="mt-3 flex items-start gap-2 rounded-lg border border-chart-2/40 bg-chart-2/10 px-3 py-2.5 text-xs text-muted-foreground">
+      <AlarmClock className="mt-0.5 size-4 shrink-0 text-chart-2" />
+      <span>
+        {t("wiki.quotaWaiting")}<strong className="font-mono text-foreground">{h}h{String(m).padStart(2, "0")}m{String(s).padStart(2, "0")}s</strong>{t("wiki.quotaAutoResume")}
+      </span>
+    </div>
+  );
+}
+
+function PageReader({ repoId, pageKey }: { repoId: number; pageKey: string }) {
+  const { t } = useTranslation();
+  const [md, setMd] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMd(null);
+    setError(null);
+    api<{ page: { title: string; content_md: string | null } }>(
+      `/api/repos/${repoId}/pages/${encodeURIComponent(pageKey)}`,
+    ).then((d) => {
+      setTitle(d.page.title);
+      setMd(d.page.content_md);
+    }).catch((e) => setError((e as Error).message));
+  }, [repoId, pageKey]);
+
+  if (error) return <p className="text-sm text-destructive">{t("wiki.loadFailed", { msg: error })}</p>;
+  return (
+    <article>
+      {md === null ? (
+        <p className="text-sm text-muted-foreground">{t("wiki.rendering")}</p>
+      ) : (
+        <Markdown text={md} />
+      )}
+      {title && <p className="sr-only">{title}</p>}
+    </article>
+  );
+}

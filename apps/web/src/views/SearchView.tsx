@@ -1,0 +1,98 @@
+// 检索视图：本地全文检索（FTS），可选语义混合。
+import { useEffect, useState } from "react";
+import { SearchIcon, XCircle } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { api, type Repo } from "../api.ts";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Input } from "../components/ui/input.tsx";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "../components/ui/select.tsx";
+
+interface Hit { path: string; content: string; score: number }
+
+export function SearchView({ repos }: { repos: Repo[] }) {
+  const { t } = useTranslation();
+  const [repoId, setRepoId] = useState<number>(repos[0]?.id ?? -1);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<Hit[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (repoId < 0 && repos.length > 0) setRepoId(repos[0].id);
+  }, [repos, repoId]);
+
+  const search = async () => {
+    if (!q.trim() || repoId < 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const d = await api<{ hits: Hit[] }>(`/api/search?repoId=${repoId}&q=${encodeURIComponent(q)}`);
+      setHits(d.hits);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl px-10 py-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">{t("search.title")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("search.subtitle")}</p>
+      </div>
+
+      <div className="flex gap-2">
+        <Select value={String(repoId)} onValueChange={(v) => setRepoId(Number(v))}>
+          <SelectTrigger className="w-52 shrink-0">
+            <SelectValue placeholder={repos.length ? t("search.pickRepo") : t("search.noRepo")} />
+          </SelectTrigger>
+          <SelectContent>
+            {repos.map((r) => (
+              <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="relative flex-1">
+          <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="pl-9"
+            placeholder={t("search.placeholder")}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void search()}
+          />
+        </div>
+        <Button onClick={() => void search()} disabled={busy || repoId < 0}>
+          {busy ? t("search.searching") : t("search.search")}
+        </Button>
+      </div>
+
+      {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
+
+      {hits !== null && hits.length === 0 && (
+        <div className="mt-10 flex flex-col items-center gap-2 rounded-xl border border-dashed py-12 text-center text-muted-foreground">
+          <XCircle className="size-6" />
+          <p className="text-sm">{t("search.noResults")}</p>
+        </div>
+      )}
+
+      {hits && hits.length > 0 && (
+        <div className="mt-6 space-y-3">
+          {hits.map((h, i) => (
+            <div key={i} className="rounded-xl border bg-card transition-colors hover:border-ring/50">
+              <div className="flex items-center gap-2 border-b px-4 py-2">
+                <code className="font-mono text-xs text-primary">{h.path}</code>
+                <Badge variant="outline" className="ml-auto font-mono">{h.score.toFixed(2)}</Badge>
+              </div>
+              <pre className="overflow-x-auto px-4 py-3 font-mono text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap">{h.content.slice(0, 400)}</pre>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

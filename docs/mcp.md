@@ -1,0 +1,102 @@
+# OpenWiki MCP 接入指南 / MCP Integration Guide
+
+OpenWiki 内置一个 MCP（Model Context Protocol）server，把已生成的知识库暴露给任意 MCP 客户端：Claude Code、opencode、Cursor 等。
+
+OpenWiki ships a built-in MCP (Model Context Protocol) server that exposes your generated knowledge bases to any MCP client: Claude Code, opencode, Cursor, etc.
+
+---
+
+## 端点 / Endpoint
+
+```
+http://127.0.0.1:<PORT>/mcp
+```
+
+- 传输方式 / Transport: **Streamable HTTP**（JSON-RPC 2.0，无状态模式 / stateless mode）
+- 端口查看 / Find the port: 应用侧边栏底部「环境检测」页显示 server 地址；CLI 模式下启动日志也会打印
+- The Environment view in the app shows the server address; CLI mode prints it on boot.
+
+## 工具 / Tools
+
+| 工具 | 参数 | 说明 |
+|---|---|---|
+| `openwiki_list_wikis` | — | 列出已就绪的仓库 / List ready wikis |
+| `openwiki_search` | `repo`, `query` | 全文/语义混合检索 / hybrid search |
+| `openwiki_read_page` | `repo`, `page_key` | 读取 wiki 页面 Markdown / read a wiki page |
+| `openwiki_ask` | `repo`, `question` | 基于检索上下文问答 / Q&A over the wiki |
+| `openwiki_job_status` | `repo` | 查询生成任务进度 / generation job status |
+
+`repo` 接受仓库数字 id 或名称 / `repo` accepts the numeric id or the name.
+
+---
+
+## Claude Code 接入
+
+在项目或全局 MCP 配置中添加（`~/.claude.json` 或项目 `.mcp.json`）：
+
+```json
+{
+  "mcpServers": {
+    "openwiki": {
+      "type": "http",
+      "url": "http://127.0.0.1:<PORT>/mcp"
+    }
+  }
+}
+```
+
+重启 Claude Code 后即可使用：*“用 openwiki_search 在 openwiki-server 里搜一下 quota 续跑的实现”*。
+
+## opencode 接入
+
+`~/.config/opencode/opencode.json`（或项目 `opencode.json`）：
+
+```json
+{
+  "mcp": {
+    "openwiki": {
+      "type": "remote",
+      "url": "http://127.0.0.1:<PORT>/mcp",
+      "enabled": true
+    }
+  }
+}
+```
+
+## 通用 MCP 客户端 / Generic MCP clients
+
+任何支持 Streamable HTTP 的客户端直接指向 `/mcp` 即可。协议流程：
+
+```bash
+# 1. initialize
+curl -s -X POST http://127.0.0.1:<PORT>/mcp \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"demo","version":"0"}}}'
+
+# 2. tools/list
+curl -s -X POST http://127.0.0.1:<PORT>/mcp \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+
+# 3. tools/call
+curl -s -X POST http://127.0.0.1:<PORT>/mcp \
+  -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"openwiki_search","arguments":{"repo":"openwiki-server","query":"quota reset"}}}'
+```
+
+---
+
+## 使用示例 / Example prompts
+
+接入后可以在任意 MCP 客户端里这样用：
+
+- 「列出 openwiki 里已生成的知识库」（→ `openwiki_list_wikis`）
+- 「在 openwiki-server 的 wiki 里检索 FTS5 的用法」（→ `openwiki_search`）
+- 「读取 openwiki-server 的 架构概览 页面」（→ `openwiki_read_page`）
+- 「OpenWiki 的额度续跑是怎么实现的？」（→ `openwiki_ask`）
+
+## English quick start
+
+1. Start OpenWiki and let it finish generating a wiki for your repository.
+2. Point your MCP client at `http://127.0.0.1:<PORT>/mcp` (Streamable HTTP, stateless).
+3. Call `openwiki_list_wikis` to discover repos, then `openwiki_search` / `openwiki_read_page` / `openwiki_ask`.

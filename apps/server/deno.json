@@ -1,0 +1,21 @@
+{
+  "name": "@openwiki/server",
+  "version": "0.1.0",
+  "exports": "./main.ts",
+  "tasks": {
+    "dev": "deno run -A --watch --watch-static=static main.ts",
+    "start": "deno run -A main.ts",
+    "test": "deno test -A --no-check test/*.e2e.ts",
+    "test:e2e": "deno test -A --no-check test/*.e2e.ts",
+    "compile": "deno compile -A --output ../../dist/openwiki-server main.ts"
+  },
+  "imports": {
+    "@std/assert": "jsr:@std/assert@^1.0.13",
+    "@std/path": "jsr:@std/path@^1.1.1",
+    "@std/fs": "jsr:@std/fs@^1.0.19",
+    "@std/encoding": "jsr:@std/encoding@^1.0.7",
+    "repomix": "npm:repomix@^1.19.0"
+  },
+  "lint": { "rules": { "exclude": ["no-explicit-any"] } },
+  "license": "MIT"
+}

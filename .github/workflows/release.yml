@@ -1,0 +1,88 @@
+# tag 触发自动发版：多平台构建 → GitHub Release + latest.json（updater）
+# 依赖 secrets：
+#   TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD —— updater 签名密钥
+#   （首次运行 `cargo tauri signer generate` 生成，公钥填入 tauri.conf.json plugins.updater.pubkey）
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # macOS Apple Silicon（原生 arm64 runner）
+          - platform: macos-latest
+            args: "--target aarch64-apple-darwin"
+          # macOS Intel（macos-13 是最后一代 Intel runner，原生 x64 构建，避免交叉编译风险）
+          - platform: macos-13
+            args: "--target x86_64-apple-darwin"
+          # Linux（deb + rpm + AppImage）
+          - platform: ubuntu-22.04
+            args: ""
+          # Windows（NSIS + MSI）
+          - platform: windows-latest
+            args: ""
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ contains(matrix.args, 'aarch64') && 'aarch64-apple-darwin' || (contains(matrix.args, 'x86_64-apple-darwin') && 'x86_64-apple-darwin' || '') }}
+
+      - name: Linux deps
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+
+      - name: Build web UI
+        run: deno task web:build
+
+      # 重新生成第三方许可清单并打进包内（应用「法律信息」页会读取）
+      - name: Generate third-party notices
+        run: deno task notices
+
+      # sidecar 与 Tauri 产物同架构：runner 原生 rustc host 即为目标 triple
+      - name: Compile sidecar (host triple)
+        run: ./scripts/build-sidecar.sh
+        shell: bash
+
+      - name: Build & release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "OpenWiki ${{ github.ref_name }}"
+          releaseBody: "DeepWiki 风格的仓库知识库。详见 README；自动更新通过内置 updater 使用本 Release 的 latest.json。"
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}
+
+  download-page:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish download page to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./apps/download-page
+          keep_files: true

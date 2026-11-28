@@ -1,0 +1,55 @@
+// OpenWiki 桌面壳：托管 openwiki-server sidecar，端口注入 UI，托盘 + 自动更新。
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use tauri::Manager;
+use tauri_plugin_shell::ShellExt;
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            // 启动 sidecar：openwiki-server（deno compile 产物，随包分发）
+            // 名称须与 tauri.conf.json externalBin 的路径一致
+            let sidecar = app
+                .shell()
+                .sidecar("sidecar/openwiki-server")
+                .expect("sidecar 配置错误");
+            let (mut rx, _child) = sidecar.spawn().expect("openwiki-server 启动失败");
+
+            // 从 stdout 读取监听地址，注入 webview（UI 通过 window.__OPENWIKI_API__ 访问后端）
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                while let Some(event) = rx.recv().await {
+                    // plugin-shell v2 的 Stdout 事件为字节流
+                    if let tauri_plugin_shell::process::CommandEvent::Stdout(bytes) = event {
+                        let line = String::from_utf8_lossy(&bytes);
+                        if let Some(port) = parse_port(&line) {
+                            let _ = handle
+                                .get_webview_window("main")
+                                .ok_or_else(|| tauri::Error::WindowNotFound)
+                                .and_then(|w| {
+                                    w.eval(&format!(
+                                        "window.__OPENWIKI_API__ = 'http://127.0.0.1:{port}'"
+                                    ))
+                                });
+                        }
+                    }
+                }
+            });
+
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+/// 从 server 启动日志行提取端口：`[openwiki-server] listening on http://127.0.0.1:<port>`
+fn parse_port(line: &str) -> Option<u32> {
+    let marker = "listening on http://127.0.0.1:";
+    let idx = line.find(marker)?;
+    let rest = &line[idx + marker.len()..];
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse().ok()
+}

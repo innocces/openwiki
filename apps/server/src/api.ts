@@ -1,0 +1,232 @@
+// HTTP API + SSE。所有 UI 交互都走这里；SSE 推送任务进度（简报第 10 条）。
+import { db, touch } from "./db.ts";
+import { subscribe, publish } from "./events.ts";
+import { searchRepo } from "./search.ts";
+import { answerQuestion } from "./pipeline/llmtask.ts";
+import { serviceStatus } from "./llm/opencode.ts";
+import { refreshModelsNow } from "./scheduler.ts";
+import { detectTools, installTool, installedSummary } from "./setup.ts";
+import { components, disclaimers, privacyNotices, noticesText, loadThirdPartyNotices } from "./licenses.ts";
+import { handleMcpPost } from "./mcp.ts";
+import { tick, start as schedulerStart } from "./scheduler.ts";
+import { getSetting, setSetting } from "./db.ts";
+import { pickLang } from "./i18n.ts";
+
+export async function handle(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  const method = req.method;
+
+  try {
+    // ---------- SSE ----------
+    if (path === "/api/events") {
+      let cleanup: (() => void) | null = null;
+      const stream = new ReadableStream({
+        start(controller) {
+          const enc = new TextEncoder();
+          const send = (ev: unknown) => controller.enqueue(enc.encode(`data: ${JSON.stringify(ev)}\n\n`));
+          send({ type: "hello" });
+          const unsub = subscribe(send);
+          const hb = setInterval(() => {
+            try { controller.enqueue(enc.encode(": hb\n\n")); } catch { clearInterval(hb); }
+          }, 15_000);
+          cleanup = () => { unsub(); clearInterval(hb); };
+        },
+        cancel() {
+          cleanup?.();
+        },
+      });
+      return new Response(stream, {
+        headers: { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" },
+      });
+    }
+
+    // ---------- MCP（简报第 3 条） ----------
+    if (path === "/mcp" && method === "POST") {
+      return await handleMcpPost(await req.json());
+    }
+    if (path === "/mcp" && method === "GET") {
+      return json({ ok: true, hint: "MCP server 为 streamable HTTP，POST JSON-RPC 2.0 到 /mcp" });
+    }
+
+    // ---------- info / setup ----------
+    if (path === "/api/info" && method === "GET") {
+      const oc = await serviceStatus();
+      return json({
+        app: "openwiki-server", version: "0.1.0",
+        opencode: oc,
+        quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
+      });
+    }
+    if (path === "/api/setup/status" && method === "GET") {
+      const tools = await detectTools(pickLang(req));
+      return json({ tools, installed: installedSummary() });
+    }
+    if (path === "/api/setup/install" && method === "POST") {
+      const { tool, useMirror } = await req.json() as { tool: string; useMirror?: boolean };
+      const result = await installTool(tool, !!useMirror);
+      return json(result);
+    }
+
+    // ---------- models（简报第 9 条） ----------
+    if (path === "/api/models" && method === "GET") {
+      const { models, recommended } = await refreshModelsNow();
+      return json({ models, recommended });
+    }
+
+    // ---------- repos ----------
+    if (path === "/api/repos" && method === "GET") {
+      const rows = db().prepare("SELECT * FROM repo ORDER BY id DESC").all();
+      return json({ repos: rows });
+    }
+    if (path === "/api/repos" && method === "POST") {
+      const body = await req.json() as {
+        name: string; sourceType: "local" | "remote"; localPath?: string; remoteUrl?: string;
+        model?: string; alwaysRecommended?: boolean; enhanceExisting?: boolean;
+      };
+      if (!body.name) return json({ error: "name 必填" }, 400);
+      if (body.sourceType === "local" && !body.localPath) return json({ error: "localPath 必填" }, 400);
+      if (body.sourceType === "remote" && !body.remoteUrl) return json({ error: "remoteUrl 必填" }, 400);
+
+      const rec = getSetting("recommended_model") || null;
+      const model = body.model || rec;
+      if (!model) return json({ error: "无可用推荐模型，请先在模型页选择或稍后重试" }, 400);
+
+      const res = db().prepare(
+        "INSERT INTO repo(name, source_type, source_url, local_path) VALUES(?,?,?,?)",
+      ).run(body.name, body.sourceType, body.remoteUrl ?? null, body.localPath ?? null);
+      const repoId = Number(res.lastInsertRowid);
+      db().prepare("INSERT INTO job(repo_id, kind, model, always_recommended, enhance) VALUES(?,?,?,?,?)")
+        .run(repoId, "wiki", model, body.alwaysRecommended ? 1 : 0, body.enhanceExisting ? 1 : 0);
+      db().prepare("UPDATE repo SET status='generating' WHERE id=?").run(repoId);
+      publish({ type: "repo:update", repoId, status: "generating" });
+      schedulerStart(); // 幂等，确保调度器活着
+      tick();
+      return json({ repoId, jobId: db().prepare("SELECT id FROM job WHERE repo_id=? ORDER BY id DESC LIMIT 1").get(repoId), model }, 201);
+    }
+    const repoMatch = path.match(/^\/api\/repos\/(\d+)$/);
+    if (repoMatch && method === "GET") {
+      const repo = db().prepare("SELECT * FROM repo WHERE id=?").get(Number(repoMatch[1]));
+      if (!repo) return json({ error: "not found" }, 404);
+      const pages = db().prepare("SELECT page_key, title, parent_key, order_idx, summary, status FROM wiki_page WHERE repo_id=? ORDER BY order_idx")
+        .all(Number(repoMatch[1]));
+      const jobs = db().prepare("SELECT * FROM job WHERE repo_id=? ORDER BY id DESC").all(Number(repoMatch[1]));
+      return json({ repo, pages, jobs });
+    }
+    if (repoMatch && method === "DELETE") {
+      const id = Number(repoMatch[1]);
+      // 先清关联数据（外键约束），再删仓库
+      db().prepare(
+        "DELETE FROM job_step WHERE job_id IN (SELECT id FROM job WHERE repo_id=?)",
+      ).run(id);
+      db().prepare("DELETE FROM job WHERE repo_id=?").run(id);
+      db().prepare(
+        "DELETE FROM chunk_embedding WHERE chunk_id IN (SELECT id FROM chunk WHERE repo_id=?)",
+      ).run(id);
+      db().prepare("DELETE FROM chunk_fts WHERE rowid IN (SELECT id FROM chunk WHERE repo_id=?)").run(id);
+      db().prepare("DELETE FROM chunk WHERE repo_id=?").run(id);
+      db().prepare("DELETE FROM wiki_page WHERE repo_id=?").run(id);
+      db().prepare("DELETE FROM repo WHERE id=?").run(id);
+      return json({ ok: true });
+    }
+
+    // ---------- pages ----------
+    const pageMatch = path.match(/^\/api\/repos\/(\d+)\/pages\/(.+)$/);
+    if (pageMatch && method === "GET") {
+      const p = db().prepare("SELECT * FROM wiki_page WHERE repo_id=? AND page_key=?")
+        .get(Number(pageMatch[1]), decodeURIComponent(pageMatch[2]));
+      if (!p) return json({ error: "not found" }, 404);
+      return json({ page: p });
+    }
+
+    // ---------- search / qa（简报第 4 条） ----------
+    if (path === "/api/search" && method === "GET") {
+      const repoId = Number(url.searchParams.get("repoId"));
+      const q = url.searchParams.get("q") ?? "";
+      if (!repoId || !q.trim()) return json({ error: "repoId 与 q 必填" }, 400);
+      const hits = await searchRepo(repoId, q, 20);
+      return json({ hits: hits.map((h) => ({ path: h.path, content: h.content.slice(0, 800), score: h.score })) });
+    }
+    if (path === "/api/qa" && method === "POST") {
+      const { repoId, question, model } = await req.json() as { repoId: number; question: string; model?: string };
+      if (!repoId || !question?.trim()) return json({ error: "repoId 与 question 必填" }, 400);
+      const repo = db().prepare("SELECT name FROM repo WHERE id=?").get(repoId) as { name: string } | undefined;
+      if (!repo) return json({ error: "repo not found" }, 404);
+      const hits = await searchRepo(repoId, question, 12);
+      const ctx = hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n");
+      const m = model || getSetting("recommended_model") || "";
+      if (!m) return json({ error: "无可用模型" }, 400);
+      const answer = await answerQuestion(m, repo.name, question, ctx);
+      return json({ answer, sources: hits.map((h) => h.path) });
+    }
+
+    // ---------- jobs ----------
+    if (path === "/api/jobs" && method === "GET") {
+      const rows = db().prepare("SELECT * FROM job ORDER BY id DESC").all();
+      return json({ jobs: rows });
+    }
+    const jobMatch = path.match(/^\/api\/jobs\/(\d+)/);
+    if (jobMatch) {
+      const jobId = Number(jobMatch[1]);
+      if (method === "GET" && !path.includes("/steps")) {
+        const job = db().prepare("SELECT * FROM job WHERE id=?").get(jobId);
+        const steps = db().prepare("SELECT id, seq, kind, title, status, error, input FROM job_step WHERE job_id=? ORDER BY seq").all(jobId);
+        return json({ job, steps });
+      }
+      if (path.endsWith("/retry") && method === "POST") {
+        const body = await req.json().catch(() => ({})) as { model?: string };
+        if (body.model) touch("job", jobId, { model: body.model });
+        const steps = db().prepare("SELECT id, status FROM job_step WHERE job_id=? AND kind='page'").all(jobId) as { id: number; status: string }[];
+        // 用户手动重试：未完成页面步骤保留断点，失败步骤重置
+        db().prepare("UPDATE job_step SET status='pending' WHERE job_id=? AND status IN ('error','waiting_quota','model_expired')").run(jobId);
+        touch("job", jobId, { status: "queued", error: null, resume_at: null });
+        publish({ type: "job:update", jobId, status: "queued", progress: {} });
+        tick();
+        return json({ ok: true, pages: steps.length });
+      }
+      if (path.endsWith("/cancel") && method === "POST") {
+        db().prepare("UPDATE job_step SET status='cancelled' WHERE job_id=? AND status IN ('pending','running','waiting_quota')").run(jobId);
+        touch("job", jobId, { status: "cancelled" });
+        publish({ type: "job:update", jobId, status: "cancelled", progress: {} });
+        return json({ ok: true });
+      }
+    }
+
+    // ---------- settings ----------
+    if (path === "/api/settings/embedding" && method === "POST") {
+      const { baseUrl, apiKey, model } = await req.json() as Record<string, string>;
+      if (!baseUrl || !apiKey || !model) return json({ error: "baseUrl/apiKey/model 必填" }, 400);
+      setSetting("embedding", JSON.stringify({ baseUrl, apiKey, model }));
+      return json({ ok: true });
+    }
+    if (path === "/api/settings/embedding" && method === "DELETE") {
+      db().prepare("DELETE FROM setting WHERE key='embedding'").run();
+      return json({ ok: true });
+    }
+
+    // ---------- licenses（简报第 5 条，按请求语言返回文案） ----------
+    if (path === "/api/licenses" && method === "GET") {
+      const lang = pickLang(req);
+      const thirdParty = await loadThirdPartyNotices();
+      return json({
+        components: components(lang),
+        disclaimers: disclaimers(lang),
+        privacyNotices: privacyNotices(lang),
+        noticesText: noticesText(lang),
+        thirdParty,
+      });
+    }
+
+    return json({ error: `no route: ${method} ${path}` }, 404);
+  } catch (e) {
+    console.error("[api]", (e as Error).stack);
+    return json({ error: String((e as Error).message) }, 500);
+  }
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}

@@ -1,0 +1,193 @@
+// App 壳：侧边导航（lucide 图标）+ 视图路由 + SSE 全局事件 + sonner toast。
+import { useEffect, useState, useCallback } from "react";
+import {
+  CircleAlert, CircleCheck, CircleDashed, CircleMinus,
+  Cpu, FolderPlus, Globe, Library, Scale, Search, Wrench,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import { LANGS, setLang, currentLang, type Lang } from "./i18n/index.ts";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/ui/select.tsx";
+import { api, openEvents, type Repo } from "./api.ts";
+import { Badge } from "./components/ui/badge.tsx";
+import { Button } from "./components/ui/button.tsx";
+import { Separator } from "./components/ui/misc.tsx";
+import { WikiView } from "./views/WikiView.tsx";
+import { SearchView } from "./views/SearchView.tsx";
+import { ModelsView } from "./views/ModelsView.tsx";
+import { SetupView } from "./views/SetupView.tsx";
+import { LicensesView } from "./views/LicensesView.tsx";
+import { AddRepoDialog } from "./views/AddRepoDialog.tsx";
+
+export type View =
+  | { kind: "wiki"; repoId: number }
+  | { kind: "search" }
+  | { kind: "models" }
+  | { kind: "setup" }
+  | { kind: "licenses" };
+
+export function RepoStatusBadge({ status }: { status: string }) {
+  const { t } = useTranslation();
+  const map: Record<string, { variant: "success" | "warning" | "destructive" | "muted"; label: string; icon: React.ReactNode }> = {
+    ready: { variant: "success", label: t("repoStatus.ready"), icon: <CircleCheck /> },
+    generating: { variant: "warning", label: t("repoStatus.generating"), icon: <CircleDashed className="animate-spin" /> },
+    ingested: { variant: "warning", label: t("repoStatus.ingested"), icon: <CircleDashed /> },
+    error: { variant: "destructive", label: t("repoStatus.error"), icon: <CircleAlert /> },
+    new: { variant: "muted", label: t("repoStatus.new"), icon: <CircleMinus /> },
+  };
+  const s = map[status] ?? { variant: "muted" as const, label: status, icon: <CircleMinus /> };
+  return <Badge variant={s.variant}>{s.icon}{s.label}</Badge>;
+}
+
+export function App() {
+  const { t } = useTranslation();
+  const [repos, setRepos] = useState<Repo[]>([]);
+  const [view, setView] = useState<View>({ kind: "wiki", repoId: -1 });
+  const [adding, setAdding] = useState(false);
+
+  const refreshRepos = useCallback(async () => {
+    try {
+      const d = await api<{ repos: Repo[] }>("/api/repos");
+      setRepos(d.repos);
+      setView((v) => {
+        if (v.kind === "wiki" && v.repoId === -1 && d.repos.length > 0) {
+          return { kind: "wiki", repoId: d.repos[0].id };
+        }
+        return v;
+      });
+    } catch (e) {
+      toast.error(t("toast.loadReposFailed"), { description: (e as Error).message });
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshRepos();
+    const close = openEvents((ev) => {
+      const t = ev.type as string;
+      if (t === "repo:update" || t === "job:update") void refreshRepos();
+      if (t === "job:update") {
+        const detail = ev.detail as string | undefined;
+        const status = ev.status as string;
+        if (detail && ["waiting_quota", "model_expired", "error", "done"].includes(status)) {
+          if (status === "done") toast.success(t("toast.wikiDone"), { description: detail });
+          else if (status === "waiting_quota") toast.warning(t("toast.quotaPaused"), { description: detail, duration: 10000 });
+          else toast.error(status === "model_expired" ? t("toast.modelExpired") : t("toast.jobFailed"), { description: detail, duration: 10000 });
+        }
+      }
+      if (t === "model:update") {
+        const note = ev.note as string | undefined;
+        if (note) toast.info(t("toast.modelChanged"), { description: note });
+      }
+    });
+    return close;
+  }, [refreshRepos]);
+
+  const navBtn = (v: View, icon: React.ReactNode, label: string) => (
+    <button
+      className={
+        "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors cursor-pointer text-left " +
+        (view.kind === v.kind
+          ? "bg-primary/12 text-primary font-medium"
+          : "text-muted-foreground hover:bg-accent hover:text-foreground")
+      }
+      onClick={() => setView(v)}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+
+  return (
+    <div className="flex h-full">
+      {/* 侧边栏 */}
+      <aside className="flex w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
+        <div className="flex items-center gap-2.5 px-4 pt-5 pb-2 select-none">
+          <div className="grid size-8 place-items-center rounded-lg border border-primary/30 bg-primary/12 font-mono text-sm font-bold text-primary">
+            W
+          </div>
+          <div>
+            <div className="text-[15px] font-semibold leading-tight">OpenWiki</div>
+            <div className="text-[10px] text-muted-foreground">repo → knowledge</div>
+          </div>
+        </div>
+
+        <div className="px-4 pt-4 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
+          {t("sidebar.knowledgeBase")}
+        </div>
+        <div className="flex-1 overflow-y-auto px-3">
+          {repos.length === 0 && (
+            <div className="rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground">
+              {t("sidebar.noRepos")}
+            </div>
+          )}
+          <div className="space-y-1">
+            {repos.map((r) => (
+              <button
+                key={r.id}
+                className={
+                  "group flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer text-left " +
+                  (view.kind === "wiki" && view.repoId === r.id
+                    ? "bg-primary/12 text-primary"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground")
+                }
+                onClick={() => setView({ kind: "wiki", repoId: r.id })}
+              >
+                <Library className="size-4 shrink-0 opacity-80" />
+                <span className="flex-1 truncate">{r.name}</span>
+                <RepoStatusBadge status={r.status} />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="px-3">
+          <Separator className="mb-2" />
+          <div className="px-1 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">{t("sidebar.tools")}</div>
+          <div className="space-y-1 pb-3">
+            {navBtn({ kind: "search" }, <Search className="size-4" />, t("sidebar.search"))}
+            {navBtn({ kind: "models" }, <Cpu className="size-4" />, t("sidebar.models"))}
+            {navBtn({ kind: "setup" }, <Wrench className="size-4" />, t("sidebar.setup"))}
+            {navBtn({ kind: "licenses" }, <Scale className="size-4" />, t("sidebar.licenses"))}
+          </div>
+          <div className="pb-2">
+            <Select value={currentLang()} onValueChange={(v) => setLang(v as Lang)}>
+              <SelectTrigger className="h-8 text-xs">
+                <span className="flex items-center gap-1.5 text-muted-foreground"><Globe className="size-3.5" />{t("lang.label")}</span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LANGS.map((l) => (
+                  <SelectItem key={l} value={l}>{l === "zh-CN" ? "简体中文" : "English"}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button className="w-full mb-4" onClick={() => setAdding(true)}>
+            <FolderPlus />{t("sidebar.addRepo")}
+          </Button>
+        </div>
+      </aside>
+
+      {/* 主区 */}
+      <main className="flex-1 overflow-y-auto">
+        {view.kind === "wiki" && <WikiView repoId={view.repoId} repos={repos} />}
+        {view.kind === "search" && <SearchView repos={repos} />}
+        {view.kind === "models" && <ModelsView />}
+        {view.kind === "setup" && <SetupView />}
+        {view.kind === "licenses" && <LicensesView />}
+      </main>
+
+      {adding && (
+        <AddRepoDialog
+          open={adding}
+          onClose={() => setAdding(false)}
+          onCreated={(repoId) => {
+            setAdding(false);
+            void refreshRepos();
+            setView({ kind: "wiki", repoId });
+          }}
+        />
+      )}
+    </div>
+  );
+}

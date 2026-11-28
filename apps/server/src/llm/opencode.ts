@@ -1,0 +1,466 @@
+// OpenCode 集成层。
+// 事实基础（已验证，见 .demand/design.md 附录）：
+//  - 免费档模型必须经 opencode 客户端使用，不能拿 key 直连推理端点
+//  - `opencode service` 是用户级后台常驻服务，HTTP API 见 opencode.ai/docs/server
+//  - 端口动态，从 `opencode service status` 输出解析，或探活 /api/info
+//  - 备选路径：`opencode run --format json -m provider/model --auto`（无 service 时）
+//  - fake 模式（OPENWIKI_FAKE_LLM=1）供测试与无额度演示
+
+export interface ModelInfo {
+  id: string;
+  provider: string;
+  name?: string;
+  contextLength?: number;
+  free: boolean;
+}
+
+export interface RunTaskOptions {
+  model: string; // provider/model 形如 opencode/big-pickle
+  prompt: string;
+  workDir?: string;
+  /** 最多等多久（毫秒） */
+  timeoutMs?: number;
+  onEvent?: (e: { kind: "text" | "status"; text: string }) => void;
+}
+
+export interface RunTaskResult {
+  ok: boolean;
+  text: string;
+  sessionId?: string;
+  raw?: string;
+}
+
+const CLI = "opencode";
+
+// ---------- service discovery ----------
+
+let cachedBase: string | null = null;
+
+async function probeInfo(base: string): Promise<boolean> {
+  try {
+    const r = await fetch(`${base}/api/info`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveServiceBase(): Promise<string | null> {
+  if (cachedBase && (await probeInfo(cachedBase))) return cachedBase;
+  cachedBase = null;
+
+  // 1) opencode service status 的输出形如 `http://127.0.0.1:49374`
+  try {
+    const p = new Deno.Command(CLI, { args: ["service", "status"] });
+    const out = await p.output();
+    const text = new TextDecoder().decode(out.stdout).trim();
+    const m = text.match(/https?:\/\/[\d.]+:(\d+)/);
+    if (m) {
+      const base = `http://127.0.0.1:${m[1]}`;
+      if (await probeInfo(base)) {
+        cachedBase = base;
+        return base;
+      }
+    }
+  } catch { /* CLI 不存在或未运行 */ }
+
+  // 2) 常见默认端口探活
+  for (const port of [4096, 49374, 3000]) {
+    const base = `http://127.0.0.1:${port}`;
+    if (await probeInfo(base)) {
+      cachedBase = base;
+      return base;
+    }
+  }
+  return null;
+}
+
+export async function serviceStatus(): Promise<{ ok: boolean; base?: string; loggedIn: boolean }> {
+  const base = await resolveServiceBase();
+  return { ok: !!base, base: base ?? undefined, loggedIn: await checkLoggedIn() };
+}
+
+/** 凭据在用户目录，我们只读登录状态、绝不读凭据内容 */
+export async function checkLoggedIn(): Promise<boolean> {
+  try {
+    const p = new Deno.Command(CLI, { args: ["auth", "list"] });
+    const out = await p.output();
+    const text = new TextDecoder().decode(out.stdout);
+    return !/no authenticated/i.test(text);
+  } catch {
+    return false;
+  }
+}
+
+export async function ensureService(): Promise<string | null> {
+  const base = await resolveServiceBase();
+  if (base) return base;
+  try {
+    const p = new Deno.Command(CLI, { args: ["service", "start"] });
+    await p.output();
+    await new Promise((r) => setTimeout(r, 1500));
+    return resolveServiceBase();
+  } catch {
+    return null;
+  }
+}
+
+// ---------- models ----------
+
+/** 拉取免费模型清单 + 推荐（简报第 9 条：定时巡检在 scheduler 中驱动本函数） */
+export async function fetchFreeModels(): Promise<{ models: ModelInfo[]; recommended: ModelInfo | null }> {
+  const models = await listModels();
+  const free = models.filter((m) => m.free);
+  return { models: free, recommended: recommend(free) };
+}
+
+export async function listModels(): Promise<ModelInfo[]> {
+  // 官方清单端点（已验证可用）：limit.context 为上下文长度，cost.*.price===0 为免费判定
+  try {
+    const r = await fetch("https://opencode.ai/inference/v1/models", {
+      signal: AbortSignal.timeout(8000),
+    });
+    if (r.ok) {
+      const data = await r.json();
+      const arr = (data.data ?? data ?? []) as Array<Record<string, never>>;
+      const models: ModelInfo[] = arr
+        .filter((m) => (m as { type?: string }).type === "chat" || !(m as { type?: string }).type)
+        .map((m) => {
+          const meta = m as unknown as {
+            id: string; name?: string; owned_by?: string;
+            limit?: { context?: number };
+            cost?: { text?: { input?: { price?: number }; output?: { price?: number } } };
+          };
+          const price = (meta.cost?.text?.input?.price ?? 1) + (meta.cost?.text?.output?.price ?? 1);
+          return {
+            id: meta.id,
+            provider: meta.owned_by ?? meta.id.split("/")[0] ?? "opencode",
+            name: meta.name,
+            contextLength: meta.limit?.context,
+            free: price === 0 || isFreeModel(meta.id),
+          };
+        })
+        .filter((m) => m.id);
+      if (models.length) return models;
+    }
+  } catch { /* 网络不可用则降级 CLI */ }
+
+  // 降级：CLI 列表（本机已验证输出 `opencode/xxx-free` 格式）
+  try {
+    const p = new Deno.Command(CLI, { args: ["models"] });
+    const out = await p.output();
+    const text = new TextDecoder().decode(out.stdout);
+    return text.split("\n").map((l) => l.trim()).filter(Boolean).map((full) => {
+      const [provider, ...rest] = full.split("/");
+      const id = rest.join("/") || full;
+      return { id: full, provider, free: isFreeModel(id) } as ModelInfo;
+    });
+  } catch {
+    return [];
+  }
+}
+
+function isFreeModel(id: string): boolean {
+  const short = id.includes("/") ? id.split("/").pop()! : id;
+  return /-free$/.test(short) || ["big-pickle", "beam-free"].includes(short);
+}
+
+/**
+ * 推荐 = 最适合生成知识库的免费模型。
+ * 打分依据：长上下文 > 代码/推理向命名启发 > 稳定性（flash/lightning 高吞吐偏推荐；alpha 试用版降权）。
+ * 打分依据会在 UI 中展示（简报要求"展示具体的内容"）。
+ */
+export function recommend(free: ModelInfo[]): ModelInfo | null {
+  if (!free.length) return null;
+  const scored = free.map((m) => {
+    let score = 0;
+    const reasons: string[] = [];
+    if (m.contextLength) {
+      const ctxScore = Math.min(40, Math.round((m.contextLength / 200_000) * 40));
+      score += ctxScore;
+      reasons.push(`上下文 ${m.contextLength} tokens (+${ctxScore})`);
+    }
+    if (/v\d|super|pro|big/i.test(m.id)) { score += 15; reasons.push("旗舰/大规格命名 (+15)"); }
+    if (/flash|lightning|fast/i.test(m.id)) { score += 10; reasons.push("高吞吐规格 (+10)"); }
+    if (/alpha|preview|beta/i.test(m.id)) { score -= 10; reasons.push("试用版降权 (-10)"); }
+    return { m, score, reasons };
+  }).sort((a, b) => b.score - a.score);
+  void scored; // reasons 由调用方按需取用；此处仅返回 top1
+  return scored[0].m;
+}
+
+// ---------- task execution ----------
+
+export async function runTask(opts: RunTaskOptions): Promise<RunTaskResult> {
+  if (Deno.env.get("OPENWIKI_FAKE_LLM") === "1") return fakeRun(opts);
+  const base = await ensureService();
+  if (base) {
+    try {
+      return await runViaApi(base, opts);
+    } catch (e) {
+      // API 路径失败（协议变更等）→ CLI 兜底
+      opts.onEvent?.({ kind: "status", text: `service API 失败，回退 CLI：${(e as Error).message}` });
+      return await runViaCli(opts);
+    }
+  }
+  return await runViaCli(opts);
+}
+
+/** 通过后台服务 HTTP API 执行：建会话 → 发 prompt → 等待完成 → 取消息 */
+async function runViaApi(base: string, opts: RunTaskOptions): Promise<RunTaskResult> {
+  const dir = opts.workDir ?? Deno.cwd();
+  const sRes = await fetch(`${base}/api/session`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ directory: dir, title: "openwiki-task" }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!sRes.ok) throw new Error(`session create ${sRes.status}: ${await sRes.text()}`);
+  const session = await sRes.json() as { id?: string; sessionID?: string };
+  const sessionId = session.id ?? session.sessionID;
+  if (!sessionId) throw new Error(`no session id in response: ${JSON.stringify(session)}`);
+
+  const pRes = await fetch(`${base}/api/session/${sessionId}/prompt`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model: { providerID: opts.model.split("/")[0], modelID: opts.model.split("/")[1] },
+      agent: "build",
+      parts: [{ type: "text", text: opts.prompt }],
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!pRes.ok) throw new Error(`prompt ${pRes.status}: ${await pRes.text()}`);
+
+  // 等待完成：先试 experimental wait，失败则轮询 active
+  await waitSessionDone(base, sessionId, opts.timeoutMs ?? 15 * 60_000, opts.onEvent);
+
+  const mRes = await fetch(`${base}/api/session/${sessionId}/message`, {
+    signal: AbortSignal.timeout(15_000),
+  });
+  const messages = mRes.ok ? await mRes.json() : [];
+  const text = extractAssistantText(messages);
+  return { ok: text.length > 0, text, sessionId, raw: JSON.stringify(messages).slice(0, 4000) };
+}
+
+async function waitSessionDone(
+  base: string,
+  sessionId: string,
+  timeoutMs: number,
+  onEvent?: RunTaskOptions["onEvent"],
+) {
+  const deadline = Date.now() + timeoutMs;
+  // 优先官方 wait 端点
+  try {
+    const r = await fetch(`${base}/api/experimental/session/${sessionId}/wait`, {
+      method: "POST",
+      signal: AbortSignal.timeout(timeoutMs + 5000),
+    });
+    if (r.ok) return;
+  } catch { /* 超时或不存在 → 轮询 */ }
+
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const r = await fetch(`${base}/api/session/active`, { signal: AbortSignal.timeout(8000) });
+    if (r.ok) {
+      const active = await r.json();
+      const list = Array.isArray(active) ? active : (active.sessions ?? active.data ?? []);
+      const still = JSON.stringify(list).includes(sessionId);
+      if (!still) return;
+      onEvent?.({ kind: "status", text: "agent 执行中…" });
+    }
+  }
+  throw new Error("等待 agent 完成超时（timeout）");
+}
+
+function extractAssistantText(messages: unknown): string {
+  // 防御式解析：不同版本字段名可能变化（parts / content / text）
+  const arr = Array.isArray(messages) ? messages : [];
+  const out: string[] = [];
+  for (const m of arr) {
+    const msg = m as { info?: { role?: string }; role?: string; parts?: unknown[]; content?: unknown };
+    const role = msg.info?.role ?? msg.role;
+    if (role && role !== "assistant") continue;
+    if (Array.isArray(msg.parts)) {
+      for (const p of msg.parts) {
+        const part = p as { type?: string; text?: string };
+        if ((part.type === "text" || typeof part.text === "string") && part.text) out.push(part.text);
+      }
+    } else if (typeof msg.content === "string") out.push(msg.content);
+  }
+  return out.join("\n").trim();
+}
+
+/** CLI 兜底：opencode run --format json -m <model> --auto */
+async function runViaCli(opts: RunTaskOptions): Promise<RunTaskResult> {
+  const tmpPrompt = await Deno.makeTempFile({ prefix: "ow-prompt-", suffix: ".md" });
+  await Deno.writeTextFile(tmpPrompt, opts.prompt);
+  const args = [
+    "run",
+    "--format", "json",
+    "--model", opts.model,
+    "--auto",
+    "--file", tmpPrompt,
+    "执行文件中的任务指令，完成后输出结果。",
+  ];
+  const cmd = new Deno.Command(CLI, {
+    args,
+    cwd: opts.workDir,
+    stdout: "piped",
+    stderr: "piped",
+  });
+  const out = await cmd.output();
+  const stdout = new TextDecoder().decode(out.stdout);
+  const stderr = new TextDecoder().decode(out.stderr);
+  await Deno.remove(tmpPrompt).catch(() => {});
+  const text = parseCliJsonOutput(stdout) || stdout.trim();
+  if (!out.success && !text) {
+    return { ok: false, text: stderr || stdout, raw: stderr };
+  }
+  return { ok: text.length > 0, text, raw: (stderr && stderr.slice(0, 2000)) || undefined };
+}
+
+function parseCliJsonOutput(stdout: string): string {
+  try {
+    const j = JSON.parse(stdout);
+    // 防御式：常见 shape { text } | { content } | { messages: [...] }
+    if (typeof j.text === "string") return j.text;
+    if (typeof j.content === "string") return j.content;
+    const msgs = j.messages ?? j.parts;
+    if (Array.isArray(msgs)) return extractAssistantText(msgs);
+  } catch { /* 非 JSON → 原样输出 */ }
+  return "";
+}
+
+// ---------- fake 模式 ----------
+
+async function fakeRun(opts: RunTaskOptions): Promise<RunTaskResult> {
+  await new Promise((r) => setTimeout(r, 300)); // 模拟延迟，便于 UI 观察状态流转
+  // 注入故障：OPENWIKI_FAKE_QUOTA_FAIL=N 时前 N 次调用抛额度错误，验证暂停→重置→续跑
+  const failCount = Number(Deno.env.get("OPENWIKI_FAKE_QUOTA_FAIL") ?? 0);
+  if (failCount > 0) {
+    const n = Number(fakeCounter.value);
+    fakeCounter.value = String(n + 1);
+    if (n < failCount) {
+      throw new Error("Usage limit reached: free tier usage limit exceeded, please wait for quota reset");
+    }
+  }
+  // 注入故障：OPENWIKI_FAKE_MODEL_FAIL=1 时抛模型失效错误，验证模型切换分支
+  if (Deno.env.get("OPENWIKI_FAKE_MODEL_FAIL") === "1") {
+    throw new Error("Invalid model: model opencode/big-pickle is no longer available (404)");
+  }
+  // 依据 prompt 类型返回结构化内容，让整条管线可脱离 LLM 跑通（e2e/演示）
+  const isStructure = /只输出 JSON/.test(opts.prompt);
+  const text = isStructure ? fakeStructureJson(opts.prompt) : fakePageMarkdown(opts.prompt);
+  return { ok: true, text, sessionId: "fake-session" };
+}
+
+const fakeCounter = { value: "0" };
+
+function fakeStructureJson(prompt: string): string {
+  // enhance 模式（prompt 含现有 wiki 块）→ 输出升级结构，便于 e2e 断言
+  if (prompt.includes("完善与升级")) {
+    return JSON.stringify({
+      pages: [
+        {
+          key: "upgraded-overview",
+          title: "项目总览（升级）",
+          parent_key: null,
+          summary: "[升级] 在原有总览基础上补齐模块地图与快速上手。",
+          file_refs: ["README.md", "main.ts"],
+        },
+        {
+          key: "upgraded-persistence",
+          title: "数据持久层（升级）",
+          parent_key: "upgraded-overview",
+          summary: "[升级] 充实 checkpoint 与 FTS 索引细节。",
+          file_refs: ["src/db.ts"],
+        },
+        {
+          key: "new-mcp-integration",
+          title: "MCP 接入指南",
+          parent_key: "upgraded-overview",
+          summary: "[新增] 补齐现有 wiki 缺失的 MCP 接入说明。",
+          file_refs: ["src/mcp.ts"],
+        },
+      ],
+    });
+  }
+  return JSON.stringify({
+    pages: [
+      {
+        key: "overview",
+        title: "项目总览",
+        parent_key: null,
+        summary: "仓库的用途、范围与整体结构。",
+        file_refs: ["README.md", "main.ts"],
+      },
+      {
+        key: "architecture",
+        title: "架构概览",
+        parent_key: "overview",
+        summary: "模块划分与数据流。",
+        file_refs: ["main.ts", "src/api.ts"],
+      },
+      {
+        key: "data-persistence",
+        title: "数据持久层",
+        parent_key: "architecture",
+        summary: "SQLite 模式与任务 checkpoint 机制。",
+        file_refs: ["src/db.ts"],
+      },
+      {
+        key: "scheduling",
+        title: "任务调度与额度续跑",
+        parent_key: "architecture",
+        summary: "队列状态机、quota 等待与模型切换。",
+        file_refs: ["src/scheduler.ts", "src/llm/classify.ts"],
+      },
+    ],
+  });
+}
+
+function fakePageMarkdown(prompt: string): string {
+  const title = prompt.match(/标题：(.+)/)?.[1]?.trim() ?? "页面";
+  return `# ${title}
+
+> 演示内容：由 OpenWiki 管线自动生成。
+
+## 概述
+该模块是仓库的核心组成部分之一，为上层调用提供稳定的能力封装。
+
+## 结构示意
+
+\`\`\`mermaid
+flowchart LR
+  A[输入] --> B[处理]
+  B --> C[输出]
+\`\`\`
+
+## 核心类型
+
+\`\`\`typescript
+export interface JobSnapshot {
+  readonly id: number;
+  status: "queued" | "running" | "waiting_quota" | "done" | "error";
+  /** 下次额度重置时刻（UTC 午夜对齐），非等待态为 null */
+  resumeAt: Date | null;
+  steps: ReadonlyArray<StepSnapshot>;
+}
+
+export function isResumable(job: JobSnapshot): boolean {
+  return job.status === "waiting_quota" && job.resumeAt !== null
+    ? job.resumeAt.getTime() <= Date.now()
+    : job.status === "queued";
+}
+
+export const QUOTA_RESET_HOUR = 0 as const;
+\`\`\`
+
+## 关键点
+1. 模块职责单一，接口清晰。
+2. 与调度器通过事件总线解耦。
+`;
+}

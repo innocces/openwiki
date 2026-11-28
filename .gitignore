@@ -1,0 +1,40 @@
+# 需求/大纲工作目录，不进入版本管理
+.demand/
+
+# Deno / Node 依赖与构建产物
+node_modules/
+dist/
+.vite/
+deno.lock.bak
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/sidecar/
+src-tauri/gen/
+
+# 运行时数据与数据库
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# 打包的 sidecar 二进制（构建产物）
+openwiki-server
+openwiki-server-*
+
+# 日志与环境变量
+*.log
+.env
+.env.*
+!.env.example
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.zed/
+*.swp
+
+# 测试与覆盖率
+coverage/
+*.lcov
