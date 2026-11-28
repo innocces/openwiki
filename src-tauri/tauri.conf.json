@@ -47,7 +47,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_TAURI_SIGNING_PUBKEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ0NjI4ODIyMEZBNDc2QzMKUldURGRxUVBJb2hpUk45bVI1SkJldU11QXE4TlliZ0pCREZseEpscHdtcUZETjFJc0NscVhzbUgK",
       "endpoints": [
         "https://github.com/innocces/openwiki/releases/latest/download/latest.json"
       ]
