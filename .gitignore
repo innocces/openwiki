@@ -1,10 +1,11 @@
 # 需求/大纲工作目录，不进入版本管理
 .demand/
 
-# Deno / Node 依赖与构建产物
-node_modules/
-dist/
-.vite/
+# Deno / Node 依赖与构建产物（任意层级显式覆盖）
+**/node_modules/
+**/dist/
+**/.vite/
+**/build/
 deno.lock.bak
 
 # Tauri / Rust
