@@ -13,6 +13,14 @@ import { getSetting, setSetting } from "./db.ts";
 import { pickLang } from "./i18n.ts";
 
 export async function handle(req: Request): Promise<Response> {
+  // CORS：桌面 webview（tauri://localhost）跨源访问 sidecar 必需
+  if (req.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: corsHeaders(),
+    });
+  }
+
   const url = new URL(req.url);
   const path = url.pathname;
   const method = req.method;
@@ -37,13 +45,18 @@ export async function handle(req: Request): Promise<Response> {
         },
       });
       return new Response(stream, {
-        headers: { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" },
+        headers: {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+          connection: "keep-alive",
+          ...corsHeaders(),
+        },
       });
     }
 
     // ---------- MCP（简报第 3 条） ----------
     if (path === "/mcp" && method === "POST") {
-      return await handleMcpPost(await req.json());
+      return withCors(await handleMcpPost(await req.json()));
     }
     if (path === "/mcp" && method === "GET") {
       return json({ ok: true, hint: "MCP server 为 streamable HTTP，POST JSON-RPC 2.0 到 /mcp" });
@@ -220,13 +233,26 @@ export async function handle(req: Request): Promise<Response> {
     return json({ error: `no route: ${method} ${path}` }, 404);
   } catch (e) {
     console.error("[api]", (e as Error).stack);
-    return json({ error: String((e as Error).message) }, 500);
+    return withCors(json({ error: String((e as Error).message) }, 500));
   }
 }
 
+function corsHeaders(): Record<string, string> {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
+    "Access-Control-Allow-Headers": "content-type,authorization,accept-language,x-openwiki-lang",
+  };
+}
+
+function withCors(res: Response): Response {
+  for (const [k, v] of Object.entries(corsHeaders())) res.headers.set(k, v);
+  return res;
+}
+
 function json(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
+  return withCors(new Response(JSON.stringify(data), {
     status,
     headers: { "content-type": "application/json" },
-  });
+  }));
 }
