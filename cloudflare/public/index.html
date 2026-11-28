@@ -225,9 +225,9 @@ document.getElementById("lang-toggle").addEventListener("click", () => {
 <script>
 const REPO = "innocces/openwiki";
 const PLATFORMS = [
-  { key: "darwin-arm64", os: "macOS (Apple Silicon)", fmt: ".dmg", test: /aarch64-apple-darwin.*\.dmg$/ },
-  { key: "darwin-x64", os: "macOS (Intel)", fmt: ".dmg", test: /x86_64-apple-darwin.*\.dmg$/ },
-  { key: "win-x64", os: "Windows", fmt: ".msi / .exe", test: /x64-setup\.exe$|x64_en-US\.msi$/ },
+  { key: "darwin-arm64", os: "macOS (Apple Silicon)", fmt: ".dmg", test: /aarch64[^/]*\.dmg$/ },
+  { key: "darwin-x64", os: "macOS (Intel)", fmt: ".dmg", test: /x64\.dmg$|x86_64[^/]*\.dmg$/ },
+  { key: "win-x64", os: "Windows", fmt: ".msi / .exe", test: /x64-setup\.exe$|x64[^/]*\.msi$/ },
   { key: "linux-deb", os: "Linux (deb)", fmt: ".deb", test: /amd64\.deb$/ },
   { key: "linux-rpm", os: "Linux (rpm)", fmt: ".rpm", test: /x86_64\.rpm$/ },
   { key: "linux-appimage", os: "Linux (AppImage)", fmt: ".AppImage", test: /\.AppImage$/ },

@@ -4,6 +4,15 @@
 //  - 其余路径      → assets 兜底
 export default {
   async fetch(request, env, ctx) {
+    try {
+      return await route(request, env, ctx);
+    } catch (e) {
+      return new Response("worker error: " + String(e && e.message || e), { status: 500 });
+    }
+  },
+};
+
+async function route(request, env, ctx) {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/latest-release") {
@@ -28,48 +37,53 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
-  },
-};
+}
 
 async function handleLatestRelease(request, env, ctx) {
   const cache = caches.default;
-  const cacheKey = new Request("https://cache.openwiki.internal/latest-release", request);
+  const cacheKey = new Request("https://cache.openwiki.internal/latest-release-v2", request);
 
   const cached = await cache.match(cacheKey);
   if (cached) {
     return withCors(cached);
   }
 
-  const headers = {
-    "User-Agent": "openwiki-download-page",
-    Accept: "application/vnd.github+json",
-  };
-  if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
-
-  const gh = await fetch("https://api.github.com/repos/innocces/openwiki/releases/latest", { headers });
-  if (!gh.ok) {
-    return withCors(json({ error: `github ${gh.status}` }, gh.status === 404 ? 404 : 502));
+  // 不走 GitHub API（匿名限额 60/h/IP，Cloudflare 出口极易 403）：
+  // releases/latest 的 302 Location 解析 tag，再抓 expanded_assets 页面提取资产链接
+  const r0 = await fetch("https://github.com/innocces/openwiki/releases/latest", {
+    redirect: "manual",
+    headers: { "User-Agent": "openwiki-download-page" },
+  });
+  if (r0.status !== 302 && r0.status !== 301 && r0.status !== 307 && r0.status !== 308) {
+    // 非 302（如尚无 release 时 404）直接透传状态
+    return withCors(json({ error: `github ${r0.status}` }, r0.status === 404 ? 404 : 502));
   }
-  const rel = await gh.json();
+  const loc = r0.headers.get("location") ?? "";
+  const tag = loc.split("/tag/")[1] ?? "";
+  if (!tag) return withCors(json({ error: "no tag redirect" }, 502));
+
+  const page = await fetch(`https://github.com/innocces/openwiki/releases/expanded_assets/${tag}`, {
+    headers: { "User-Agent": "openwiki-download-page" },
+  });
+  const html = page.ok ? await page.text() : "";
+  const urls = [...html.matchAll(/href="(\/innocces\/openwiki\/releases\/download\/[^"]+)"/g)]
+    .map((m) => "https://github.com" + m[1]);
 
   const body = json({
-    tag: rel.tag_name,
-    name: rel.name,
-    publishedAt: rel.published_at,
-    url: rel.html_url,
-    assets: (rel.assets ?? []).map((a) => ({
-      name: a.name,
-      size: a.size,
-      downloads: a.download_count,
-      url: a.browser_download_url,
-    })),
+    tag,
+    name: tag,
+    url: `https://github.com/innocces/openwiki/releases/tag/${tag}`,
+    assets: urls.map((u) => ({ name: u.split("/").pop(), url: u, browser_download_url: u })),
   });
 
-  // 边缘缓存 10 分钟
-  const res = new Response(body.body, { status: body.status, headers: body.headers });
-  res.headers.set("Cache-Control", "public, max-age=600");
-  ctx.waitUntil(cache.put(cacheKey, res.clone()));
-  return withCors(res);
+  // 只缓存成功响应，避免错误被缓存 10 分钟
+  if (body.status === 200) {
+    const res = new Response(body.body, { status: 200, headers: body.headers });
+    res.headers.set("Cache-Control", "public, max-age=600");
+    ctx.waitUntil(cache.put(cacheKey, res.clone()));
+    return withCors(res);
+  }
+  return withCors(new Response(body.body, { status: body.status, headers: body.headers }));
 }
 
 function json(data, status = 200) {
@@ -80,6 +94,8 @@ function json(data, status = 200) {
 }
 
 function withCors(res) {
-  res.headers.set("Access-Control-Allow-Origin", "*");
-  return res;
+  // cache.match 返回的响应 headers 不可变，必须复制重建
+  const h = new Headers(res.headers);
+  h.set("Access-Control-Allow-Origin", "*");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
