@@ -10,8 +10,7 @@ export interface SearchHit {
 }
 
 export async function searchRepo(repoId: number, query: string, limit = 20): Promise<SearchHit[]> {
-  const ftsHits: SearchHit[] = ftsSearch(repoId, query, limit).map((r) => {
-    const row = r as { id: number; path: string; content: string; rank: number };
+  const ftsHits: SearchHit[] = (ftsSearch(repoId, query, limit) as { id: number; path: string; content: string; rank: number }[]).map((row) => {
     // bm25 越小越相关，转为分数
     return { chunkId: row.id, path: row.path, content: row.content, score: -row.rank };
   });

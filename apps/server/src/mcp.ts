@@ -46,8 +46,8 @@ export async function handleMcpPost(body: unknown): Promise<Response> {
 async function callTool(name: string, args: Record<string, string>): Promise<string> {
   switch (name) {
     case "openwiki_list_wikis": {
-      const rows = db().prepare("SELECT id, name, status FROM repo WHERE status='ready'").all();
-      return rows.map((r) => `${(r as { id: number; name: string }).id}\t${(r as { name: string }).name}`).join("\n") || "（暂无已就绪的 wiki）";
+      const rows = db().prepare("SELECT id, name, status FROM repo WHERE status='ready'").all() as { id: number; name: string }[];
+      return rows.map((r) => `${r.id}\t${r.name}`).join("\n") || "（暂无已就绪的 wiki）";
     }
     case "openwiki_search": {
       const repo = resolveRepo(args.repo);
