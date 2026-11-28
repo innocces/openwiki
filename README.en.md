@@ -1,14 +1,18 @@
 <div align="center">
 
-[简体中文](README.md) · English
+<img src="apps/web/assets/icon.svg" width="72" alt="OpenWiki icon" />
+
+# OpenWiki
+
+**Turn any repository into a searchable knowledge base.**
+
+[简体中文](README.md) · [English](README.en.md)
+
+DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) free models
 
 </div>
 
 ---
-
-# OpenWiki
-
-OpenWiki generates DeepWiki-style technical docs for your code, locally: architecture, data flow, key mechanisms — page by page, full-text searchable, with Q&A. When free-model quota runs out it waits for the reset and resumes automatically.
 
 ### Features
 

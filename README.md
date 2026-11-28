@@ -1,9 +1,12 @@
-# OpenWiki
-
 <div align="center">
 
+<img src="apps/web/assets/icon.svg" width="72" alt="OpenWiki icon" />
+
+# OpenWiki
+
 **把任何仓库，变成可检索的知识库。**
-**Turn any repository into a searchable knowledge base.**
+
+[简体中文](README.md) · [English](README.en.md)
 
 DeepWiki 风格 · Deno 桌面应用 · AI 能力来自 [OpenCode](https://opencode.ai) 免费模型
 

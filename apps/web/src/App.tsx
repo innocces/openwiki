@@ -36,7 +36,7 @@ export function RepoStatusBadge({ status }: { status: string }) {
     new: { variant: "muted", label: t("repoStatus.new"), icon: <CircleMinus /> },
   };
   const s = map[status] ?? { variant: "muted" as const, label: status, icon: <CircleMinus /> };
-  return <Badge variant={s.variant}>{s.icon}{s.label}</Badge>;
+  return <Badge variant={s.variant} className="min-w-[3.75rem] justify-center">{s.icon}{s.label}</Badge>;
 }
 
 export function App() {
@@ -117,7 +117,7 @@ export function App() {
         <div className="px-4 pt-4 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
           {t("sidebar.knowledgeBase")}
         </div>
-        <div className="flex-1 overflow-y-auto px-3">
+        <div className="flex-1 min-h-[96px] overflow-y-auto px-3">
           {repos.length === 0 && (
             <div className="rounded-md border border-dashed px-3 py-3 text-xs text-muted-foreground">
               {t("sidebar.noRepos")}
@@ -154,9 +154,11 @@ export function App() {
           </div>
           <div className="pb-2">
             <Select value={currentLang()} onValueChange={(v) => setLang(v as Lang)}>
-              <SelectTrigger className="h-8 text-xs">
-                <span className="flex items-center gap-1.5 text-muted-foreground"><Globe className="size-3.5" />{t("lang.label")}</span>
-                <SelectValue />
+              <SelectTrigger className="h-9 text-xs" aria-label={t("lang.label")}>
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <Globe className="size-3.5 shrink-0" />
+                  <SelectValue />
+                </span>
               </SelectTrigger>
               <SelectContent>
                 {LANGS.map((l) => (
