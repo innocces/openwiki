@@ -1,4 +1,6 @@
-# OpenWiki MCP 接入指南 / MCP Integration Guide
+# OpenWiki MCP 接入指南
+
+简体中文 · [English](mcp.en.md)
 
 OpenWiki 内置一个 MCP（Model Context Protocol）server，把已生成的知识库暴露给任意 MCP 客户端：Claude Code、opencode、Cursor 等。
 
@@ -94,9 +96,3 @@ curl -s -X POST http://127.0.0.1:<PORT>/mcp \
 - 「在 openwiki-server 的 wiki 里检索 FTS5 的用法」（→ `openwiki_search`）
 - 「读取 openwiki-server 的 架构概览 页面」（→ `openwiki_read_page`）
 - 「OpenWiki 的额度续跑是怎么实现的？」（→ `openwiki_ask`）
-
-## English quick start
-
-1. Start OpenWiki and let it finish generating a wiki for your repository.
-2. Point your MCP client at `http://127.0.0.1:<PORT>/mcp` (Streamable HTTP, stateless).
-3. Call `openwiki_list_wikis` to discover repos, then `openwiki_search` / `openwiki_read_page` / `openwiki_ask`.
