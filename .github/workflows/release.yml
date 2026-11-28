@@ -21,8 +21,9 @@ jobs:
           # macOS Apple Silicon（原生 arm64 runner）
           - platform: macos-latest
             args: "--target aarch64-apple-darwin"
-          # macOS Intel（macos-13 是最后一代 Intel runner，原生 x64 构建，避免交叉编译风险）
-          - platform: macos-13
+          # macOS Intel：macos-13 runner 队列经常数小时排队，改用 macos-latest 交叉编译
+          # （rust target x86_64-apple-darwin + deno compile --target，见 build-sidecar.sh）
+          - platform: macos-latest
             args: "--target x86_64-apple-darwin"
           # Linux（deb + rpm + AppImage）
           - platform: ubuntu-22.04
@@ -56,10 +57,12 @@ jobs:
       - name: Generate third-party notices
         run: deno task notices
 
-      # sidecar 与 Tauri 产物同架构：runner 原生 rustc host 即为目标 triple
-      - name: Compile sidecar (host triple)
+      # sidecar 与 Tauri 产物同架构：Intel job 在 arm runner 上用 deno compile --target 交叉编译
+      - name: Compile sidecar (target triple)
         run: ./scripts/build-sidecar.sh
         shell: bash
+        env:
+          TARGET_TRIPLE: ${{ contains(matrix.args, 'aarch64') && 'aarch64-apple-darwin' || (contains(matrix.args, 'x86_64-apple-darwin') && 'x86_64-apple-darwin' || '') }}
 
       - name: Build & release
         uses: tauri-apps/tauri-action@v0

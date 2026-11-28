@@ -11,7 +11,13 @@ OUT="src-tauri"
 mkdir -p "$OUT"
 
 echo ">> deno compile sidecar for $TRIPLE"
-deno compile -A --output "$OUT/openwiki-server-$TRIPLE" apps/server/main.ts
+HOST_TRIPLE="$(rustc -Vv | awk '/host:/ {print $2}')"
+if [ "$TRIPLE" != "$HOST_TRIPLE" ]; then
+  echo ">> cross compile (host=$HOST_TRIPLE)"
+  deno compile -A --target "$TRIPLE" --output "$OUT/openwiki-server-$TRIPLE" apps/server/main.ts
+else
+  deno compile -A --output "$OUT/openwiki-server-$TRIPLE" apps/server/main.ts
+fi
 
 DEBUG_DIR="src-tauri/target/debug"
 if [ -d "src-tauri/target/debug" ]; then
