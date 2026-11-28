@@ -102,8 +102,8 @@ export function App() {
       {/* 侧边栏 */}
       <aside className="flex w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
         <div className="flex items-center gap-2.5 px-4 pt-5 pb-2 select-none">
-          <div className="grid size-8 place-items-center rounded-lg border border-primary/30 bg-primary/12 font-mono text-sm font-bold text-primary">
-            W
+          <div className="grid size-8 place-items-center rounded-lg border border-primary/30 bg-primary/12 overflow-hidden">
+            <img src="/favicon.svg" alt="OpenWiki" className="size-8" />
           </div>
           <div>
             <div className="text-[15px] font-semibold leading-tight">OpenWiki</div>

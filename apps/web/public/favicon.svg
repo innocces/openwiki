@@ -1,0 +1,64 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Ultra Violet 蓝紫渐变：亮紫 → 深紫 -->
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7C68D9"/>
+      <stop offset="0.55" stop-color="#5F4FA2"/>
+      <stop offset="1" stop-color="#443489"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#A99BE8" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#A99BE8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E6E1FA"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 背景：圆角方 + 渐变 -->
+  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <!-- 顶部光晕（层次） -->
+  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="url(#glow)"/>
+
+  <!-- 开卷书本：左右两页 -->
+  <g>
+    <!-- 书页整体投影 -->
+    <path d="M 512 292
+             C 452 258, 340 246, 268 268
+             L 268 640
+             C 340 618, 452 630, 512 664
+             C 572 630, 684 618, 756 640
+             L 756 268
+             C 684 246, 572 258, 512 292 Z"
+          fill="#3A2D7E" opacity="0.35" transform="translate(0,14)"/>
+    <!-- 左页 -->
+    <path d="M 512 292
+             C 452 258, 340 246, 268 268
+             L 268 640
+             C 340 618, 452 630, 512 664 Z"
+          fill="url(#page)"/>
+    <!-- 右页 -->
+    <path d="M 512 292
+             C 572 258, 684 246, 756 268
+             L 756 640
+             C 684 618, 572 630, 512 664 Z"
+          fill="url(#page)"/>
+    <!-- 书脊（中缝阴影线） -->
+    <line x1="512" y1="292" x2="512" y2="664" stroke="#B7ACE4" stroke-width="10"/>
+
+    <!-- 左页：代码行（圆角条） -->
+    <rect x="318" y="340" width="140" height="30" rx="15" fill="#5F4FA2" opacity="0.85"/>
+    <rect x="318" y="402" width="180" height="30" rx="15" fill="#5F4FA2" opacity="0.45"/>
+    <rect x="318" y="464" width="120" height="30" rx="15" fill="#5F4FA2" opacity="0.45"/>
+    <rect x="318" y="526" width="164" height="30" rx="15" fill="#5F4FA2" opacity="0.30"/>
+
+    <!-- 右页：代码符号 </> -->
+    <g stroke="#5F4FA2" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 596 402 L 556 464 L 596 526"/>
+      <path d="M 668 402 L 708 464 L 668 526"/>
+    </g>
+    <!-- 右页：斜杠 -->
+    <line x1="640" y1="540" x2="672" y2="392" stroke="#5F4FA2" stroke-width="26" stroke-linecap="round" opacity="0.85"/>
+  </g>
+</svg>
