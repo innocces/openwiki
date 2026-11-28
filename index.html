@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OpenWiki · 把任何仓库变成可检索的知识库</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: oklch(0.16 0.012 250);
+  --surface: oklch(0.19 0.013 250);
+  --raised: oklch(0.22 0.014 250);
+  --line: oklch(0.28 0.014 250);
+  --line-strong: oklch(0.36 0.016 250);
+  --text: oklch(0.93 0.008 250);
+  --mid: oklch(0.72 0.01 250);
+  --low: oklch(0.52 0.01 250);
+  --accent: oklch(0.62 0.14 295);
+  --accent-dim: oklch(0.62 0.14 295 / 0.16);
+  --accent-line: oklch(0.62 0.14 295 / 0.4);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: oklch(0.97 0.004 250);
+    --surface: oklch(1 0 0);
+    --raised: oklch(1 0 0);
+    --line: oklch(0.9 0.008 250);
+    --line-strong: oklch(0.82 0.01 250);
+    --text: oklch(0.2 0.02 250);
+    --mid: oklch(0.42 0.02 250);
+    --low: oklch(0.56 0.02 250);
+    --accent: oklch(0.55 0.14 295);
+    --accent-dim: oklch(0.55 0.14 295 / 0.1);
+    --accent-line: oklch(0.55 0.14 295 / 0.3);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg); color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 880px; margin: 0 auto; padding: 96px 24px 80px; }
+.mark { display: inline-flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.mark .glyph {
+  width: 40px; height: 40px; border-radius: 10px;
+  background: var(--accent-dim); border: 1px solid var(--accent-line);
+  display: grid; place-items: center;
+  color: var(--accent); font-family: ui-monospace, monospace; font-weight: 700; font-size: 18px;
+}
+.mark .name { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+h1 {
+  font-size: clamp(36px, 6vw, 56px); line-height: 1.12;
+  letter-spacing: -0.035em; margin: 0 0 20px; max-width: 720px;
+  text-wrap: balance;
+}
+h1 em { font-style: normal; color: var(--accent); }
+.sub { color: var(--mid); font-size: 17px; line-height: 1.7; max-width: 620px; margin: 0 0 40px; }
+.downloads {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px; margin-bottom: 56px;
+}
+.dl {
+  display: flex; align-items: center; gap: 14px;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 14px; padding: 18px 20px;
+  text-decoration: none; color: var(--text);
+  transition: border-color 150ms ease-out, background 150ms ease-out;
+}
+.dl:hover { border-color: var(--accent-line); background: var(--raised); }
+.dl .os { font-size: 15px; font-weight: 650; }
+.dl .fmt { color: var(--low); font-size: 12px; font-family: ui-monospace, monospace; margin-top: 3px; }
+.dl.primary { background: var(--accent-dim); border-color: var(--accent-line); }
+.dl .arrow { margin-left: auto; color: var(--low); }
+.suggest { color: var(--mid); font-size: 14px; margin-bottom: 8px; }
+.suggest strong { color: var(--accent); font-family: ui-monospace, monospace; }
+.meta { color: var(--low); font-size: 13px; margin-bottom: 56px; }
+.meta a { color: var(--mid); }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 56px; }
+.feature { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.feature h3 { margin: 0 0 8px; font-size: 15px; }
+.feature p { margin: 0; color: var(--mid); font-size: 13.5px; line-height: 1.65; }
+.legal { border-top: 1px solid var(--line); padding-top: 24px; color: var(--low); font-size: 12.5px; line-height: 1.8; }
+.skeleton { color: var(--low); font-size: 14px; }
+.err { color: oklch(0.65 0.16 25); font-size: 13px; }
+.demo { margin: 0 auto 56px; max-width: 760px; }
+.demo video {
+  width: 100%; border-radius: 14px; border: 1px solid var(--line-strong);
+  display: block; background: var(--surface);
+}
+.demo-caption { text-align: center; color: var(--low); font-size: 12.5px; margin-top: 10px; }
+.badge-mcp {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--accent-line); background: var(--accent-dim);
+  color: var(--accent); border-radius: 999px;
+  padding: 3px 12px; font-size: 12px; text-decoration: none;
+  margin-left: 8px;
+}
+.badge-mcp:hover { border-color: var(--accent); }
+.lang-toggle {
+  position: fixed; top: 16px; right: 16px; z-index: 10;
+  background: var(--surface); color: var(--mid);
+  border: 1px solid var(--line-strong); border-radius: 999px;
+  padding: 6px 14px; font-size: 12px; cursor: pointer;
+  font-family: inherit;
+  transition: border-color 150ms ease-out, color 150ms ease-out;
+}
+.lang-toggle:hover { border-color: var(--accent-line); color: var(--text); }
+.skeleton-msg { color: var(--low); font-size: 14px; }
+</style>
+</head>
+<body>
+<button id="lang-toggle" class="lang-toggle"><span id="lang-label">English</span></button>
+<div class="wrap">
+  <div class="mark"><span class="glyph">W</span><span class="name">OpenWiki</span></div>
+
+  <h1 data-i18n="h1">把任何仓库，变成<em>可检索的知识库</em>。</h1>
+  <p class="sub" data-i18n="sub">OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：架构、数据流、关键机制，逐页成文、全文可检索、可对话问答。AI 能力来自 OpenCode 免费模型，额度耗尽时自动等待重置并续跑。</p>
+
+  <div class="suggest"><span data-i18n="suggestPrefix">为</span> <strong id="your-platform">检测平台中…</strong> <span data-i18n="suggestSuffix">推荐下载</span></div>
+  <div class="downloads" id="downloads">
+    <div class="skeleton">正在获取最新版本信息…</div>
+  </div>
+  <div class="meta" id="meta">…</div>
+
+  <div class="demo">
+    <video controls loop muted playsinline preload="metadata" poster="">
+      <source src="demo/demo-app.mov" type="video/mp4" />
+    </video>
+    <div class="demo-caption" data-i18n="demoCaption">60 秒演示：引入仓库 → 生成 → 阅读（代码高亮）→ 检索</div>
+  </div>
+
+  <div class="features">
+    <div class="feature"><h3 data-i18n="f1t">本地运行</h3><p data-i18n="f1p">仓库分析、检索索引全部在本机完成；生成任务通过你自己的 OpenCode 账号执行，我们不收集任何代码。</p></div>
+    <div class="feature"><h3 data-i18n="f2t">额度续跑</h3><p data-i18n="f2p">免费模型额度每日 UTC 午夜重置。任务耗尽额度时自动暂停并显示倒计时，重置后从断点继续，不重复消耗。</p></div>
+    <div class="feature"><h3 data-i18n="f3t">MCP 接入 <a class="badge-mcp" href="https://github.com/innocces/openwiki/blob/main/docs/mcp.md" target="_blank" rel="noreferrer" data-i18n="mcpDoc">接入文档</a></h3><p data-i18n="f3p">内置 MCP server，可把已生成的知识库接入 Claude Code、opencode 等客户端：检索、读页、问答。</p></div>
+    <div class="feature"><h3 data-i18n="f4t">离线检索</h3><p data-i18n="f4p">本地 SQLite FTS 全文索引默认离线可用；可选配置 embedding key 启用语义混合检索。</p></div>
+  </div>
+
+  <div class="legal">
+    <strong data-i18n="legalT">免责声明</strong> · <span data-i18n="legalP">AI 生成内容可能不准确，使用前请核对源码；免费模型存在数据留存差异（见应用内「法律信息」页）；通过本应用引入的仓库内容由使用者自行负责，请遵守上游仓库许可。OpenWiki 以 MIT 许可开源，第三方组件许可清单见应用内页面。</span>
+  </div>
+</div>
+
+<script>
+const I18N = {
+  zh: {
+    h1: '把任何仓库，变成<em>可检索的知识库</em>。',
+    sub: 'OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：架构、数据流、关键机制，逐页成文、全文可检索、可对话问答。AI 能力来自 OpenCode 免费模型，额度耗尽时自动等待重置并续跑。',
+    suggestPrefix: '为', suggestSuffix: '推荐下载',
+    detecting: '检测平台中…',
+    loading: '正在获取最新版本信息…',
+    latest: '最新版本', allReleases: '全部版本与校验和', source: '源码 (MIT)',
+    loadFail: (m) => `版本信息加载失败（${m}）。可直接前往 `, goReleases: 'GitHub Releases', loadFailSuffix: ' 下载。',
+    f1t: '本地运行', f1p: '仓库分析、检索索引全部在本机完成；生成任务通过你自己的 OpenCode 账号执行，我们不收集任何代码。',
+    f2t: '额度续跑', f2p: '免费模型额度每日 UTC 午夜重置。任务耗尽额度时自动暂停并显示倒计时，重置后从断点继续，不重复消耗。',
+    f3t: 'MCP 接入', f3p: '内置 MCP server，可把已生成的知识库接入 Claude Code、opencode 等客户端：检索、读页、问答。',
+    f4t: '离线检索', f4p: '本地 SQLite FTS 全文索引默认离线可用；可选配置 embedding key 启用语义混合检索。',
+    legalT: '免责声明',
+    legalP: 'AI 生成内容可能不准确，使用前请核对源码；免费模型存在数据留存差异（见应用内「法律信息」页）；通过本应用引入的仓库内容由使用者自行负责，请遵守上游仓库许可。OpenWiki 以 MIT 许可开源，第三方组件许可清单见应用内页面。',
+    platforms: {
+      "darwin-arm64": 'macOS (Apple Silicon)', "darwin-x64": 'macOS (Intel)',
+      "win-x64": 'Windows', "linux-deb": 'Linux (deb)', "linux-rpm": 'Linux (rpm)', "linux-appimage": 'Linux (AppImage)',
+    },
+    demoCaption: '桌面应用实录：浏览已生成的 wiki（代码高亮 · Mermaid 图）',
+    mcpDoc: '接入文档',
+    nextLang: 'English',
+  },
+  en: {
+    h1: 'Turn any repository into a <em>searchable knowledge base</em>.',
+    sub: 'OpenWiki generates DeepWiki-style technical docs for your code, locally: architecture, data flow, key mechanisms — page by page, full-text searchable, with Q&A. AI power comes from OpenCode free models; when quota runs out it waits for reset and resumes automatically.',
+    suggestPrefix: 'Recommended for', suggestSuffix: '',
+    detecting: 'Detecting platform…',
+    loading: 'Fetching the latest release…',
+    latest: 'Latest version', allReleases: 'All releases & checksums', source: 'Source (MIT)',
+    loadFail: (m) => `Failed to load release info (${m}). Download from `, goReleases: 'GitHub Releases', loadFailSuffix: '.',
+    f1t: 'Runs locally', f1p: 'Repo analysis and the search index run entirely on your machine; generation tasks execute through your own OpenCode account. We never collect your code.',
+    f2t: 'Quota-aware resume', f2p: 'Free-model quota resets daily at UTC midnight. Jobs pause with a countdown when quota runs out and resume from the last checkpoint — no wasted tokens.',
+    f3t: 'MCP integration', f3p: 'A built-in MCP server exposes your generated knowledge bases to Claude Code, opencode and other MCP clients: search, read pages, ask questions.',
+    f4t: 'Offline search', f4p: 'Local SQLite FTS full-text index works offline by default; optionally add an embedding key for hybrid semantic search.',
+    legalT: 'Disclaimer',
+    legalP: 'AI-generated content may be inaccurate — verify against source code. Free models differ in data-retention terms (see in-app Legal page). You are responsible for ingested repositories and upstream licenses. OpenWiki is MIT-licensed; third-party licenses are listed in-app.',
+    platforms: {
+      "darwin-arm64": 'macOS (Apple Silicon)', "darwin-x64": 'macOS (Intel)',
+      "win-x64": 'Windows', "linux-deb": 'Linux (deb)', "linux-rpm": 'Linux (rpm)', "linux-appimage": 'Linux (AppImage)',
+    },
+    demoCaption: 'Desktop app recording: browsing a generated wiki (syntax highlight · Mermaid)',
+    mcpDoc: 'Guide',
+    nextLang: '中文',
+  },
+};
+
+let lang = localStorage.getItem("dw-lang") || (navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en");
+
+function applyLang() {
+  const dict = I18N[lang];
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.getElementById("lang-label").textContent = dict.nextLang;
+  for (const el of document.querySelectorAll("[data-i18n]")) {
+    const key = el.getAttribute("data-i18n");
+    if (dict[key] !== undefined) el.innerHTML = dict[key];
+  }
+  window.__dw_platforms = dict.platforms;
+  window.__dw_strings = dict;
+  const yp = document.getElementById("your-platform");
+  const yours = window.__dw_yours;
+  yp.textContent = yours ? (dict.platforms[yours] ?? yours) : dict.detecting;
+  // 重新渲染平台名
+  const dls = document.querySelectorAll(".dl .os");
+  dls.forEach((n) => {
+    const key = n.getAttribute("data-pk");
+    if (key) n.textContent = dict.platforms[key] ?? key;
+  });
+}
+
+document.getElementById("lang-toggle").addEventListener("click", () => {
+  lang = lang === "zh" ? "en" : "zh";
+  localStorage.setItem("dw-lang", lang);
+  applyLang();
+  loadRelease();
+});
+</script>
+<script>
+const REPO = "innocces/openwiki";
+const PLATFORMS = [
+  { key: "darwin-arm64", os: "macOS (Apple Silicon)", fmt: ".dmg", test: /aarch64-apple-darwin.*\.dmg$/ },
+  { key: "darwin-x64", os: "macOS (Intel)", fmt: ".dmg", test: /x86_64-apple-darwin.*\.dmg$/ },
+  { key: "win-x64", os: "Windows", fmt: ".msi / .exe", test: /x64-setup\.exe$|x64_en-US\.msi$/ },
+  { key: "linux-deb", os: "Linux (deb)", fmt: ".deb", test: /amd64\.deb$/ },
+  { key: "linux-rpm", os: "Linux (rpm)", fmt: ".rpm", test: /x86_64\.rpm$/ },
+  { key: "linux-appimage", os: "Linux (AppImage)", fmt: ".AppImage", test: /\.AppImage$/ },
+];
+
+const ua = navigator.userAgent;
+let yours = "darwin-arm64"; // 默认：Apple Silicon（当下主流）
+if (/Win/i.test(ua)) yours = "win-x64";
+else if (/Linux/i.test(ua)) yours = "linux-x64";
+else if (/Mac/i.test(ua)) {
+  // Apple Silicon 的 UA 不含 arm 标记；用 uaData 高熵位或按默认 arm64
+  navigator.userAgentData?.getHighEntropyValues?.(["architecture"]).then?.((v) => {
+    if (v.architecture === "x86") {
+      window.__dw_yours = "darwin-x64";
+      document.getElementById("your-platform").textContent = (window.__dw_platforms ?? I18N[lang].platforms)["darwin-x64"];
+      const node = document.querySelector(".dl.primary");
+      if (node) node.classList.remove("primary");
+    }
+  }).catch?.(() => {});
+  yours = "darwin-arm64";
+}
+window.__dw_yours = yours;
+  document.getElementById("your-platform").textContent = (window.__dw_platforms ?? I18N[lang].platforms)[yours] ?? I18N[lang].detecting;
+
+function loadRelease() {
+  // 优先走同域 Worker 代理（边缘缓存，无限流 403）；本地预览无 worker → GitHub 直连
+  const fetchRelease = async () => {
+    try {
+      const r = await fetch("/api/latest-release", { cache: "no-store" });
+      if (r.ok) {
+        const d = await r.json();
+        return { tag_name: d.tag, html_url: d.url, assets: d.assets ?? [] };
+      }
+    } catch { /* fallback below */ }
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  };
+
+  fetchRelease()
+    .then(rel => {
+      const assets = rel.assets ?? [];
+      document.getElementById("downloads").innerHTML = PLATFORMS.map(p => {
+        const a = assets.find(x => p.test.test(x.name));
+        const url = a ? a.url : `https://github.com/${REPO}/releases/latest`;
+        return `<a class="dl ${p.key === yours ? "primary" : ""}" href="${url}">
+          <div><div class="os" data-pk="${p.key}">${window.__dw_platforms?.[p.key] ?? p.os}</div><div class="fmt">${p.fmt}</div></div>
+          <span class="arrow">→</span></a>`;
+      }).join("");
+      const dict = window.__dw_strings;
+      document.getElementById("meta").innerHTML =
+        `${dict.latest} <strong>v${rel.tag_name?.replace(/^v/, "") ?? "?"}</strong> · ` +
+        `<a href="https://github.com/${REPO}/releases">${dict.allReleases}</a> · ` +
+        `<a href="https://github.com/${REPO}">${dict.source}</a>`;
+    })
+    .catch(e => {
+      const dict = window.__dw_strings ?? I18N[lang];
+      document.getElementById("downloads").innerHTML =
+        `<div class="err">${dict.loadFail(e.message)} <a href="https://github.com/${REPO}/releases/latest" style="color:var(--accent)">${dict.goReleases}</a>${dict.loadFailSuffix}</div>`;
+    });
+}
+
+loadRelease();
+</script>
+<script>
+  // 初始语言
+  document.getElementById("your-platform").textContent = I18N[lang].detecting;
+  applyLang();
+</script>
+</body>
+</html>
