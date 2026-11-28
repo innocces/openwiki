@@ -87,7 +87,7 @@ export function LicensesView() {
       {d.thirdParty && (
         <section className="mt-5 rounded-xl border bg-card px-5 py-4">
           <h2 className="mb-3 text-sm font-medium">{t("licenses.thirdParty")}</h2>
-          <pre className="overflow-x-auto font-mono text-[11px] text-muted-foreground">{d.thirdParty}</pre>
+          <pre className="max-h-[420px] overflow-auto font-mono text-[11px] leading-relaxed text-muted-foreground">{d.thirdParty}</pre>
         </section>
       )}
     </div>
