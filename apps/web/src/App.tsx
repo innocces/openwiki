@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import {
   CircleAlert, CircleCheck, CircleDashed, CircleMinus,
-  Cpu, FolderPlus, Globe, Library, Scale, Search, Wrench,
+  Cpu, Download, FolderPlus, Globe, Library, RefreshCw, Scale, Search, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -10,14 +10,17 @@ import { LANGS, setLang, currentLang, type Lang } from "./i18n/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/ui/select.tsx";
 import { api, openEvents, type Repo } from "./api.ts";
 import { Badge } from "./components/ui/badge.tsx";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./components/ui/dialog.tsx";
 import { Button } from "./components/ui/button.tsx";
-import { Separator } from "./components/ui/misc.tsx";
+import { Progress, Separator } from "./components/ui/misc.tsx";
 import { WikiView } from "./views/WikiView.tsx";
 import { SearchView } from "./views/SearchView.tsx";
 import { ModelsView } from "./views/ModelsView.tsx";
 import { SetupView } from "./views/SetupView.tsx";
 import { LicensesView } from "./views/LicensesView.tsx";
 import { AddRepoDialog } from "./views/AddRepoDialog.tsx";
+import { checkForUpdate, downloadAndInstall, type UpdateInfo, type DownloadProgress } from "./updater.ts";
+import { isDesktop } from "./env.ts";
 
 export type View =
   | { kind: "wiki"; repoId: number }
@@ -25,6 +28,12 @@ export type View =
   | { kind: "models" }
   | { kind: "setup" }
   | { kind: "licenses" };
+
+function fmtBytes(n: number): string {
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+  if (n >= 1024) return (n / 1024).toFixed(0) + " KB";
+  return n + " B";
+}
 
 export function RepoStatusBadge({ status }: { status: string }) {
   const { t } = useTranslation();
@@ -44,6 +53,14 @@ export function App() {
   const [repos, setRepos] = useState<Repo[]>([]);
   const [view, setView] = useState<View>({ kind: "wiki", repoId: -1 });
   const [adding, setAdding] = useState(false);
+  const [updateState, setUpdateState] = useState<
+    | { phase: "idle" }
+    | { phase: "checking" }
+    | { phase: "up-to-date" }
+    | { phase: "available"; info: UpdateInfo }
+    | { phase: "downloading"; progress: DownloadProgress }
+    | { phase: "error"; message: string }
+  >({ phase: "idle" });
 
   const refreshRepos = useCallback(async () => {
     try {
@@ -167,6 +184,18 @@ export function App() {
               </SelectContent>
             </Select>
           </div>
+          <Button
+            variant="outline"
+            className="w-full mb-2 justify-center"
+            disabled={updateState.phase === "checking" || updateState.phase === "downloading"}
+            onClick={() => void checkUpdate(false)}
+          >
+            {updateState.phase === "checking" ? <RefreshCw className="animate-spin" /> : <Download />}
+            {updateState.phase === "checking" ? t("update.checking") : t("update.check")}
+            {updateState.phase === "available" && (
+              <span className="ml-1 inline-block size-2 rounded-full bg-chart-2" aria-hidden />
+            )}
+          </Button>
           <Button className="w-full mb-4" onClick={() => setAdding(true)}>
             <FolderPlus />{t("sidebar.addRepo")}
           </Button>
