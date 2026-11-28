@@ -101,9 +101,9 @@ export function App() {
   );
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-screen overflow-hidden">
       {/* 侧边栏 */}
-      <aside className="flex w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground">
+      <aside className="flex h-screen w-64 shrink-0 flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground">
         <div className="flex items-center gap-2.5 px-4 pt-5 pb-2 select-none">
           <div className="grid size-8 place-items-center rounded-lg border border-primary/30 bg-primary/12 overflow-hidden">
             <img src="/favicon.svg" alt="OpenWiki" className="size-8" />
@@ -174,7 +174,7 @@ export function App() {
       </aside>
 
       {/* 主区 */}
-      <main className="flex-1 overflow-y-auto">
+      <main className="h-screen flex-1 overflow-y-auto">
         {view.kind === "wiki" && <WikiView repoId={view.repoId} repos={repos} />}
         {view.kind === "search" && <SearchView repos={repos} />}
         {view.kind === "models" && <ModelsView />}

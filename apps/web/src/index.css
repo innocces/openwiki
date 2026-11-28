@@ -84,6 +84,12 @@
   html {
     color-scheme: dark;
   }
+  /* 布局骨架：外层容器 100vh，滚动只发生在右侧内容区（侧栏固定 100vh 不随页面滚） */
+  html, body, #root {
+    height: 100vh;
+    margin: 0;
+    overflow: hidden;
+  }
   body {
     @apply bg-background text-foreground font-sans antialiased;
     font-size: 14px;
