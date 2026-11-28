@@ -48,6 +48,8 @@ export function App() {
   const refreshRepos = useCallback(async () => {
     try {
       const d = await api<{ repos: Repo[] }>("/api/repos");
+      (window as unknown as { __owprobe?: string }).__owprobe = "repos=" + d.repos.length + " first=" + (d.repos[0]?.name ?? "none");
+      window.dispatchEvent(new Event("owprobe"));
       setRepos(d.repos);
       setView((v) => {
         if (v.kind === "wiki" && v.repoId === -1 && d.repos.length > 0) {
@@ -61,8 +63,9 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void refreshRepos();
-    const close = openEvents((ev) => {
+    let close = () => {};
+    let cancelled = false;
+    openEvents((ev) => {
       const t = ev.type as string;
       if (t === "repo:update" || t === "job:update") void refreshRepos();
       if (t === "job:update") {

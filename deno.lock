@@ -18,6 +18,8 @@
     "npm:@radix-ui/react-slot@^1.2.3": "1.5.0_react@19.3.1",
     "npm:@radix-ui/react-tooltip@^1.2.7": "1.4.1_react@19.3.1_react-dom@19.3.1",
     "npm:@tailwindcss/vite@^4.1.11": "4.3.5_vite@6.4.6_@types+node@24.19.4",
+    "npm:@tauri-apps/api@^2.5.0": "2.12.5",
+    "npm:@tauri-apps/plugin-http@^2.5.0": "2.9.0",
     "npm:@types/node@24": "24.19.4",
     "npm:class-variance-authority@~0.7.1": "0.7.1",
     "npm:clsx@^2.1.1": "2.1.1",
@@ -1327,6 +1329,15 @@
         "@tailwindcss/oxide",
         "tailwindcss",
         "vite"
+      ]
+    },
+    "@tauri-apps/api@2.12.5": {
+      "integrity": "sha512-G9QIMt5fzED+aS4QhVK3w1HWLKpLIwH/MnpCr9z1ugGEHnS2ORmqrLkc0uALOjRK4qXJy+4Yiw8LDl/KicC1Hg=="
+    },
+    "@tauri-apps/plugin-http@2.9.0": {
+      "integrity": "sha512-q3HTsbyFk3E9H4slJr+egd6KdRF2Fn4BoZFGI3ZHb7PBT9snlsOOlZC5L4Q1+AlDDd6OHdf/KTM6DNUJ0RNMEQ==",
+      "dependencies": [
+        "@tauri-apps/api"
       ]
     },
     "@types/d3-array@3.2.2": {
@@ -3229,6 +3240,8 @@
           "npm:@radix-ui/react-slot@^1.2.3",
           "npm:@radix-ui/react-tooltip@^1.2.7",
           "npm:@tailwindcss/vite@^4.1.11",
+          "npm:@tauri-apps/api@^2.5.0",
+          "npm:@tauri-apps/plugin-http@^2.5.0",
           "npm:class-variance-authority@~0.7.1",
           "npm:clsx@^2.1.1",
           "npm:i18next@^25.6.0",

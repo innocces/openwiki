@@ -40,7 +40,9 @@
     "tailwindcss": "npm:tailwindcss@^4.1.11",
     "vite": "npm:vite@^6.3.5",
     "i18next": "npm:i18next@^25.6.0",
-    "react-i18next": "npm:react-i18next@^15.5.3"
+    "react-i18next": "npm:react-i18next@^15.5.3",
+    "@tauri-apps/plugin-http": "npm:@tauri-apps/plugin-http@^2.5.0",
+    "@tauri-apps/api": "npm:@tauri-apps/api@^2.5.0"
   },
   "lint": {
     "rules": {
