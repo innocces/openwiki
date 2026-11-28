@@ -4,6 +4,41 @@
 use tauri::Manager;
 use tauri_plugin_shell::ShellExt;
 
+#[derive(serde::Deserialize)]
+struct OwFetchRequest {
+    method: String,
+    url: String,
+    #[serde(default)]
+    headers: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    body: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct OwFetchResponse {
+    status: u16,
+    body: String,
+}
+
+/// 桌面 UI 的后端请求转发：reqwest 走 rust 网络栈，彻底绕开 WKWebView 对本地 http 的限制。
+#[tauri::command]
+async fn ow_fetch(req: OwFetchRequest) -> Result<OwFetchResponse, String> {
+    let client = reqwest::Client::new();
+    let method = reqwest::Method::from_bytes(req.method.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let mut b = client.request(method, &req.url);
+    for (k, v) in &req.headers {
+        b = b.header(k, v);
+    }
+    if let Some(body) = req.body {
+        b = b.body(body);
+    }
+    let resp = b.send().await.map_err(|e| e.to_string())?;
+    let status = resp.status().as_u16();
+    let text = resp.text().await.map_err(|e| e.to_string())?;
+    Ok(OwFetchResponse { status, body: text })
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -15,7 +50,8 @@ fn main() {
             let sidecar = app
                 .shell()
                 .sidecar("openwiki-server")
-                .expect("sidecar 配置错误");
+                .expect("sidecar 配置错误")
+                .env("OPENWIKI_PORT", "41888"); // 固定端口：UI 直接探测，不依赖动态注入
             let (mut rx, _child) = sidecar.spawn().expect("openwiki-server 启动失败");
 
             // 从 stdout 读取监听地址，注入 webview（UI 通过 window.__OPENWIKI_API__ 访问后端）
@@ -41,6 +77,7 @@ fn main() {
 
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![ow_fetch])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

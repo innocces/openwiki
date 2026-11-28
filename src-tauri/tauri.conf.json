@@ -21,19 +21,29 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:* https://opencode.ai; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'"
+      "csp": null
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/icon.icns", "icons/icon.ico", "icons/32x32.png", "icons/128x128.png"],
-    "externalBin": ["openwiki-server"],
+    "icon": [
+      "icons/icon.icns",
+      "icons/icon.ico",
+      "icons/32x32.png",
+      "icons/128x128.png"
+    ],
+    "externalBin": [
+      "openwiki-server"
+    ],
     "resources": [],
     "copyright": "MIT (c) openwiki contributors",
     "category": "DeveloperTool",
     "shortDescription": "DeepWiki-style knowledge base for your repositories",
-    "longDescription": "Turn any git repository into a searchable, AI-generated technical wiki. Powered by OpenCode free models, runs fully local."
+    "longDescription": "Turn any git repository into a searchable, AI-generated technical wiki. Powered by OpenCode free models, runs fully local.",
+    "macOS": {
+      "infoPlist": "Info.plist"
+    }
   },
   "plugins": {
     "updater": {
