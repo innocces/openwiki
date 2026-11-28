@@ -39,3 +39,4 @@ Thumbs.db
 # 测试与覆盖率
 coverage/
 *.lcov
+.wrangler/
