@@ -10,6 +10,23 @@ export default {
       return handleLatestRelease(request, env, ctx);
     }
 
+    // 大文件（演示视频）从 R2 读取，绕开 Workers Assets 25MB 限制
+    if (url.pathname === "/demo/demo-app.mov") {
+      try {
+        if (!env.DEMO) return new Response("R2 binding DEMO missing", { status: 500 });
+        const obj = await env.DEMO.get("demo-app.mov");
+        if (!obj) return new Response("object not found in R2", { status: 404 });
+        const headers = new Headers();
+        obj.writeHttpMetadata(headers);
+        headers.set("content-type", "video/quicktime");
+        headers.set("etag", obj.httpEtag);
+        headers.set("cache-control", "public, max-age=86400");
+        return new Response(obj.body, { headers });
+      } catch (e) {
+        return new Response("R2 error: " + String(e && e.message || e), { status: 500 });
+      }
+    }
+
     return env.ASSETS.fetch(request);
   },
 };

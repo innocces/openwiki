@@ -7,6 +7,7 @@
     "directory": "./public",
     "not_found_handling": "single-page-application"
   },
+  "r2_buckets": [{"binding": "DEMO", "bucket_name": "openwiki-demo"}],
   "observability": {
     "enabled": true
   }
