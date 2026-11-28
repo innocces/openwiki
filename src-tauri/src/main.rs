@@ -11,10 +11,10 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // 启动 sidecar：openwiki-server（deno compile 产物，随包分发）
-            // 名称须与 tauri.conf.json externalBin 的路径一致
+            // 名称须与 tauri.conf.json externalBin 一致（打包后位于 Contents/MacOS/，扁平无子目录）
             let sidecar = app
                 .shell()
-                .sidecar("sidecar/openwiki-server")
+                .sidecar("openwiki-server")
                 .expect("sidecar 配置错误");
             let (mut rx, _child) = sidecar.spawn().expect("openwiki-server 启动失败");
 

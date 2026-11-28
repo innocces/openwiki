@@ -7,13 +7,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TRIPLE="${TARGET_TRIPLE:-$(rustc -Vv | awk '/host:/ {print $2}')}"
-OUT="src-tauri/sidecar"
+OUT="src-tauri"
 mkdir -p "$OUT"
 
 echo ">> deno compile sidecar for $TRIPLE"
 deno compile -A --output "$OUT/openwiki-server-$TRIPLE" apps/server/main.ts
 
-DEBUG_DIR="src-tauri/target/debug/sidecar"
+DEBUG_DIR="src-tauri/target/debug"
 if [ -d "src-tauri/target/debug" ]; then
   mkdir -p "$DEBUG_DIR"
   cp "$OUT/openwiki-server-$TRIPLE" "$DEBUG_DIR/openwiki-server"
