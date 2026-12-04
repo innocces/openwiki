@@ -1,9 +1,11 @@
 // 引入仓库：本地目录 / 远程 URL + 模型选择（免费模型 + 推荐 + 隐私提示）。
 import { useEffect, useState } from "react";
 import { FolderOpen, Globe, ShieldAlert, Sparkles } from "lucide-react";
+import { open as openFolderDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { api, type ModelInfo } from "../api.ts";
+import { isDesktop } from "../env.ts";
 import { Button } from "../components/ui/button.tsx";
 import { Checkbox, Label } from "../components/ui/misc.tsx";
 import {
@@ -24,6 +26,7 @@ export function AddRepoDialog({ open, onClose, onCreated }: {
   const [sourceType, setSourceType] = useState<"local" | "remote">("local");
   const [name, setName] = useState("");
   const [localPath, setLocalPath] = useState("");
+  const [picking, setPicking] = useState(false);
   const [remoteUrl, setRemoteUrl] = useState("");
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [recommended, setRecommended] = useState<string | null>(null);
@@ -43,6 +46,27 @@ export function AddRepoDialog({ open, onClose, onCreated }: {
       })
       .catch((e) => setError((e as Error).message));
   }, [open]);
+
+  // 桌面端走原生文件夹选择器（返回绝对路径）；浏览器/开发模式保留手填输入框
+  const pickFolder = async () => {
+    setPicking(true);
+    setError(null);
+    try {
+      const selected = await openFolderDialog({
+        directory: true,
+        multiple: false,
+        title: t("dialog.pickFolder"),
+      });
+      if (typeof selected === "string") {
+        setLocalPath(selected);
+        if (!name.trim()) setName(selected.split(/[\\/]/).filter(Boolean).pop() ?? "");
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPicking(false);
+    }
+  };
 
   const submit = async () => {
     setBusy(true);
@@ -95,7 +119,23 @@ export function AddRepoDialog({ open, onClose, onCreated }: {
         {sourceType === "local" ? (
           <div className="space-y-2">
             <Label htmlFor="repo-path">{t("dialog.localPath")}</Label>
-            <Input id="repo-path" className="font-mono text-xs" placeholder="/Users/you/projects/my-repo" value={localPath} onChange={(e) => setLocalPath(e.target.value)} />
+            {isDesktop() ? (
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" className="shrink-0 justify-center" disabled={picking} onClick={() => void pickFolder()}>
+                  <FolderOpen />{picking ? t("dialog.picking") : t("dialog.pickFolder")}
+                </Button>
+                <Input
+                  id="repo-path"
+                  readOnly
+                  className="min-w-0 flex-1 font-mono text-xs"
+                  placeholder={t("dialog.pickFolderPlaceholder")}
+                  value={localPath}
+                  onClick={() => void pickFolder()}
+                />
+              </div>
+            ) : (
+              <Input id="repo-path" className="font-mono text-xs" placeholder="/Users/you/projects/my-repo" value={localPath} onChange={(e) => setLocalPath(e.target.value)} />
+            )}
             <p className="text-xs text-muted-foreground">{t("dialog.localPathHint")}</p>
           </div>
         ) : (

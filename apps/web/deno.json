@@ -42,6 +42,7 @@
     "i18next": "npm:i18next@^25.6.0",
     "react-i18next": "npm:react-i18next@^15.5.3",
     "@tauri-apps/plugin-http": "npm:@tauri-apps/plugin-http@^2.5.0",
+    "@tauri-apps/plugin-dialog": "npm:@tauri-apps/plugin-dialog@^2.4.0",
     "@tauri-apps/api": "npm:@tauri-apps/api@^2.5.0",
     "@tauri-apps/plugin-updater": "npm:@tauri-apps/plugin-updater@^2.9.0",
     "@tauri-apps/plugin-process": "npm:@tauri-apps/plugin-process@^2.3.0"
