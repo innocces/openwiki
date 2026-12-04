@@ -369,21 +369,21 @@ function fakeStructureJson(prompt: string): string {
           title: "项目总览（升级）",
           parent_key: null,
           summary: "[升级] 在原有总览基础上补齐模块地图与快速上手。",
-          file_refs: ["README.md", "main.ts"],
+          file_refs: ["README.md", "apps/server/main.ts"],
         },
         {
           key: "upgraded-persistence",
           title: "数据持久层（升级）",
           parent_key: "upgraded-overview",
           summary: "[升级] 充实 checkpoint 与 FTS 索引细节。",
-          file_refs: ["src/db.ts"],
+          file_refs: ["apps/server/src/db.ts"],
         },
         {
           key: "new-mcp-integration",
           title: "MCP 接入指南",
           parent_key: "upgraded-overview",
           summary: "[新增] 补齐现有 wiki 缺失的 MCP 接入说明。",
-          file_refs: ["src/mcp.ts"],
+          file_refs: ["apps/server/src/mcp.ts"],
         },
       ],
     });
@@ -395,28 +395,28 @@ function fakeStructureJson(prompt: string): string {
         title: "项目总览",
         parent_key: null,
         summary: "仓库的用途、范围与整体结构。",
-        file_refs: ["README.md", "main.ts"],
+        file_refs: ["README.md", "apps/server/main.ts"],
       },
       {
         key: "architecture",
         title: "架构概览",
         parent_key: "overview",
         summary: "模块划分与数据流。",
-        file_refs: ["main.ts", "src/api.ts"],
+        file_refs: ["apps/web/src/App.tsx", "apps/server/src/api.ts"],
       },
       {
         key: "data-persistence",
         title: "数据持久层",
         parent_key: "architecture",
         summary: "SQLite 模式与任务 checkpoint 机制。",
-        file_refs: ["src/db.ts"],
+        file_refs: ["apps/server/src/db.ts"],
       },
       {
         key: "scheduling",
         title: "任务调度与额度续跑",
         parent_key: "architecture",
         summary: "队列状态机、quota 等待与模型切换。",
-        file_refs: ["src/scheduler.ts", "src/llm/classify.ts"],
+        file_refs: ["apps/server/src/scheduler.ts", "apps/server/src/llm/classify.ts"],
       },
     ],
   });
@@ -460,6 +460,14 @@ ${FENCE}
     ? `\n## 本页覆盖的文件\n\n${files.map((f) => `- \`${f.path}\`（${f.content.split("\n").length} 行）`).join("\n")}\n`
     : "";
 
+  const keyPoints: Record<string, string[]> = {
+    overview: ["仓库用途与范围由 README 定义。", "生成管线：摄入 → 结构 → 分页 → 索引。"],
+    architecture: ["前端通过 SSE 接收任务与步骤事件。", "服务端以 sidecar 形式提供 API 与 MCP 端点。"],
+    "data-persistence": ["SQLite 持久化任务、页面与检索索引。", "checkpoint 记录已完成步骤，续跑不重复消耗额度。"],
+    scheduling: ["任务队列按状态机流转：queued → running → done。", "额度耗尽转 waiting_quota，UTC 午夜重置后续跑。"],
+  };
+  const points = keyPoints[titleToKey(prompt)] ?? ["模块职责单一，接口清晰。", "与调度器通过事件总线解耦。"];
+
   return `# ${title}
 
 > 演示内容：由 OpenWiki 管线自动生成。
@@ -476,8 +484,7 @@ ${FENCE}
 ${codeBlocks ? "\n" + codeBlocks : ""}
 ${fileList}
 ## 关键点
-1. 模块职责单一，接口清晰。
-2. 与调度器通过事件总线解耦。
+${points.map((p, i) => `${i + 1}. ${p}`).join("\n")}
 `;
 }
 

@@ -31,6 +31,19 @@ Deno.test("e2e: pipeline.wiki — 全链路生成 4 页 wiki 并建索引", asyn
       page: { content_md: string };
     };
     assert(page.page.content_md.includes("mermaid"), "页面含 mermaid 图");
+
+    // 回归守护：fake 生成器曾让所有页面正文雷同；每页必须各不相同
+    const bodies: string[] = [];
+    for (const p of repo.pages) {
+      const d = (await (await fetch(`${server.baseUrl}/api/repos/${repoId}/pages/${p.page_key}`)).json()) as {
+        page: { content_md: string };
+      };
+      bodies.push(d.page.content_md);
+    }
+    assert(
+      new Set(bodies).size === bodies.length,
+      `各页正文应互不相同：${bodies.length} 页只有 ${new Set(bodies).size} 种`,
+    );
   } finally {
     await server.dispose();
   }
