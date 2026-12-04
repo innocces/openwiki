@@ -99,6 +99,17 @@ h1 em { font-style: normal; color: var(--accent); }
   margin-left: 8px;
 }
 .badge-mcp:hover { border-color: var(--accent); }
+.install-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.install-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line-strong); background: var(--raised);
+  color: var(--text); border-radius: 999px;
+  padding: 6px 12px; font-size: 12px; text-decoration: none;
+  font-family: inherit; cursor: pointer;
+  transition: border-color 150ms ease-out, color 150ms ease-out;
+}
+.install-btn:hover { border-color: var(--accent-line); color: var(--accent); }
+.install-hint { color: var(--low); font-size: 11.5px; margin-top: 8px; }
 .lang-toggle {
   position: fixed; top: 16px; right: 16px; z-index: 10;
   background: var(--surface); color: var(--mid);
@@ -135,7 +146,7 @@ h1 em { font-style: normal; color: var(--accent); }
   <div class="features">
     <div class="feature"><h3 data-i18n="f1t">本地运行</h3><p data-i18n="f1p">仓库分析、检索索引全部在本机完成；生成任务通过你自己的 OpenCode 账号执行，我们不收集任何代码。</p></div>
     <div class="feature"><h3 data-i18n="f2t">额度续跑</h3><p data-i18n="f2p">免费模型额度每日 UTC 午夜重置。任务耗尽额度时自动暂停并显示倒计时，重置后从断点继续，不重复消耗。</p></div>
-    <div class="feature"><h3 data-i18n="f3t">MCP 接入 <a class="badge-mcp" href="https://github.com/innocces/openwiki/blob/main/docs/mcp.md" target="_blank" rel="noreferrer" data-i18n="mcpDoc">接入文档</a></h3><p data-i18n="f3p">内置 MCP server，可把已生成的知识库接入 Claude Code、opencode 等客户端：检索、读页、问答。</p></div>
+    <div class="feature"><h3 data-i18n="f3t">MCP 接入 <a class="badge-mcp" href="https://github.com/innocces/openwiki/blob/main/docs/mcp.md" target="_blank" rel="noreferrer" data-i18n="mcpDoc">接入文档</a></h3><p data-i18n="f3p">内置 MCP server，可把已生成的知识库接入 Claude Code、opencode 等客户端：检索、读页、问答。</p><div class="install-row"><a id="install-cursor" class="install-btn" href="https://cursor.com/docs/mcp/install-links" target="_blank" rel="noreferrer">Cursor ↗</a><a id="install-vscode" class="install-btn" href="https://code.visualstudio.com/docs/opencopilot/use-mcp" target="_blank" rel="noreferrer">VS Code ↗</a></div><div class="install-hint" data-i18n="installHint">需先启动 OpenWiki 桌面应用（本地服务 127.0.0.1:41888）</div></div>
     <div class="feature"><h3 data-i18n="f4t">离线检索</h3><p data-i18n="f4p">本地 SQLite FTS 全文索引默认离线可用；可选配置 embedding key 启用语义混合检索。</p></div>
   </div>
 
@@ -164,8 +175,9 @@ const I18N = {
       "darwin-arm64": 'macOS (Apple Silicon)', "darwin-x64": 'macOS (Intel)',
       "win-x64": 'Windows', "linux-deb": 'Linux (deb)', "linux-rpm": 'Linux (rpm)', "linux-appimage": 'Linux (AppImage)',
     },
-    demoCaption: '桌面应用实录：浏览已生成的 wiki（代码高亮 · Mermaid 图）',
+    demoCaption: '60 秒演示：引入仓库 → 生成 → 阅读（代码高亮）→ 检索',
     mcpDoc: '接入文档',
+    installHint: '需先启动 OpenWiki 桌面应用（本地服务 127.0.0.1:41888）',
     nextLang: 'English',
   },
   en: {
@@ -186,8 +198,9 @@ const I18N = {
       "darwin-arm64": 'macOS (Apple Silicon)', "darwin-x64": 'macOS (Intel)',
       "win-x64": 'Windows', "linux-deb": 'Linux (deb)', "linux-rpm": 'Linux (rpm)', "linux-appimage": 'Linux (AppImage)',
     },
-    demoCaption: 'Desktop app recording: browsing a generated wiki (syntax highlight · Mermaid)',
+    demoCaption: '60-second demo: add a repo → generate → read (syntax highlight) → search',
     mcpDoc: 'Guide',
+    installHint: 'Start the OpenWiki desktop app first (local server at 127.0.0.1:41888)',
     nextLang: '中文',
   },
 };
@@ -232,6 +245,22 @@ const PLATFORMS = [
   { key: "linux-rpm", os: "Linux (rpm)", fmt: ".rpm", test: /x86_64\.rpm$/ },
   { key: "linux-appimage", os: "Linux (AppImage)", fmt: ".AppImage", test: /\.AppImage$/ },
 ];
+
+// MCP 一键接入 / One-click MCP install links
+// 说明：MCP 官方规范没有 mcp:// 这个 URL scheme；各客户端用各自的 deeplink 安装服务器。
+// Cursor: cursor://anysphere.cursor-deeplink/mcp/install?name=...&config=<base64(JSON)>
+// VS Code: https://vscode.dev/redirect/mcp/install?name=...&config=<URL-encoded JSON>
+(function setupMcpInstallLinks() {
+  const name = "openwiki";
+  const url = "http://127.0.0.1:41888/mcp"; // 桌面应用固定端口
+  const cfg = { type: "http", url };
+  const cursorB64 = btoa(JSON.stringify(cfg)); // 纯 ASCII 配置，btoa 安全
+  document.getElementById("install-cursor").href =
+    `cursor://anysphere.cursor-deeplink/mcp/install?name=${name}&config=${encodeURIComponent(cursorB64)}`;
+  // vscode.dev 重定向可在任意网页中安全使用，会 302 到 vscode:mcp/install
+  document.getElementById("install-vscode").href =
+    `https://vscode.dev/redirect/mcp/install?name=${name}&config=${encodeURIComponent(JSON.stringify(cfg))}`;
+})();
 
 const ua = navigator.userAgent;
 let yours = "darwin-arm64"; // 默认：Apple Silicon（当下主流）

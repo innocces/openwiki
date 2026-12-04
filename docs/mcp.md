@@ -18,6 +18,34 @@ http://127.0.0.1:<PORT>/mcp
 - 端口查看 / Find the port: 应用侧边栏底部「环境检测」页显示 server 地址；CLI 模式下启动日志也会打印
 - The Environment view in the app shows the server address; CLI mode prints it on boot.
 
+## 一键接入 / One-click install
+
+> **关于 `mcp://`**：MCP 官方规范只定义传输方式（stdio / Streamable HTTP），并没有 `mcp://` 这个 URL scheme。各客户端的「一键安装」使用自己的 deeplink：Cursor 用 `cursor://`，VS Code 用 `vscode:mcp/install`。下载页的 MCP 卡片已提供两个按钮。
+
+> **About `mcp://`**: the MCP spec defines transports (stdio / Streamable HTTP), not a `mcp://` URL scheme. One-click install is client-specific: `cursor://` for Cursor, `vscode:mcp/install` for VS Code. Both buttons are on the download page.
+
+前提：先启动 OpenWiki 桌面应用（sidecar 固定监听 `127.0.0.1:41888`）。/ Start the desktop app first — the sidecar listens on `127.0.0.1:41888`.
+
+安装的配置 / Config installed:
+
+```json
+{ "type": "http", "url": "http://127.0.0.1:41888/mcp" }
+```
+
+- **Cursor**：
+  ```
+  cursor://anysphere.cursor-deeplink/mcp/install?name=openwiki&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHA6Ly8xMjcuMC4wLjE6NDE4ODgvbWNwIn0%3D
+  ```
+  格式：`name` 是服务器名，`config` 是配置 JSON 的 base64（需再 URL 编码）。/ `name` is the key, `config` is base64 of the JSON.
+
+- **VS Code**：
+  ```
+  vscode:mcp/install?%7B%22name%22%3A%22openwiki%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22http%3A%2F%2F127.0.0.1%3A41888%2Fmcp%22%7D
+  ```
+  网页里可用 `https://vscode.dev/redirect/mcp/install?name=openwiki&config=<URL 编码的 JSON>` 中转（会 302 到上面的 scheme）。/ The `vscode.dev` redirect works from web pages and 302s to the link above.
+
+非桌面模式（CLI / dev）端口是动态的，请在「环境检测」页读取实际端口后替换上面 URL 中的 `41888`。/ In CLI/dev mode the port is dynamic — read it from the Environment view and replace `41888`.
+
 ## 工具 / Tools
 
 | 工具 | 参数 | 说明 |
