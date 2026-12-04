@@ -21,6 +21,9 @@ import { LicensesView } from "./views/LicensesView.tsx";
 import { AddRepoDialog } from "./views/AddRepoDialog.tsx";
 import { checkForUpdate, downloadAndInstall, type UpdateInfo, type DownloadProgress } from "./updater.ts";
 import { isDesktop } from "./env.ts";
+import { getVersion } from "@tauri-apps/api/app";
+
+declare const __BUILD_DATE__: string;
 
 export type View =
   | { kind: "wiki"; repoId: number }
@@ -53,6 +56,11 @@ export function App() {
   const [repos, setRepos] = useState<Repo[]>([]);
   const [view, setView] = useState<View>({ kind: "wiki", repoId: -1 });
   const [adding, setAdding] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>("");
+  useEffect(() => {
+    if (!isDesktop()) return;
+    getVersion().then((v) => setAppVersion(v)).catch(() => {});
+  }, []);
   const [updateState, setUpdateState] = useState<
     | { phase: "idle" }
     | { phase: "checking" }
@@ -65,8 +73,6 @@ export function App() {
   const refreshRepos = useCallback(async () => {
     try {
       const d = await api<{ repos: Repo[] }>("/api/repos");
-      (window as unknown as { __owprobe?: string }).__owprobe = "repos=" + d.repos.length + " first=" + (d.repos[0]?.name ?? "none");
-      window.dispatchEvent(new Event("owprobe"));
       setRepos(d.repos);
       setView((v) => {
         if (v.kind === "wiki" && v.repoId === -1 && d.repos.length > 0) {
@@ -78,6 +84,11 @@ export function App() {
       toast.error(t("toast.loadReposFailed"), { description: (e as Error).message });
     }
   }, []);
+
+  // 初次挂载即读取已有仓库（否则已有 DB 的桌面应用会停在空态，直到下一次 SSE 事件）
+  useEffect(() => {
+    void refreshRepos();
+  }, [refreshRepos]);
 
   useEffect(() => {
     let close = () => {};
@@ -122,12 +133,14 @@ export function App() {
       {/* 侧边栏 */}
       <aside className="flex h-screen w-64 shrink-0 flex-col overflow-hidden border-r bg-sidebar text-sidebar-foreground">
         <div className="flex items-center gap-2.5 px-4 pt-5 pb-2 select-none">
-          <div className="grid size-8 place-items-center rounded-lg border border-primary/30 bg-primary/12 overflow-hidden">
-            <img src="/favicon.svg" alt="OpenWiki" className="size-8" />
+          <div className="grid size-9 place-items-center rounded-lg border border-primary/30 bg-primary/12 overflow-hidden">
+            <img src="/favicon.svg" alt="OpenWiki" className="size-9" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-[15px] font-semibold leading-tight">OpenWiki</div>
-            <div className="text-[10px] text-muted-foreground">repo → knowledge</div>
+            <div className="truncate text-[10px] text-muted-foreground" title={`${appVersion || "dev"} · built ${__BUILD_DATE__}`}>
+              {appVersion ? `v${appVersion}` : "dev"} · {__BUILD_DATE__}
+            </div>
           </div>
         </div>
 
@@ -171,9 +184,9 @@ export function App() {
           </div>
           <div className="pb-2">
             <Select value={currentLang()} onValueChange={(v) => setLang(v as Lang)}>
-              <SelectTrigger className="h-9 text-xs" aria-label={t("lang.label")}>
-                <span className="flex items-center gap-2 text-muted-foreground">
-                  <Globe className="size-3.5 shrink-0" />
+              <SelectTrigger className="h-9 gap-2 text-xs" aria-label={t("lang.label")}>
+                <span className="flex items-center gap-2">
+                  <Globe className="size-3.5 shrink-0 text-muted-foreground" />
                   <SelectValue />
                 </span>
               </SelectTrigger>
