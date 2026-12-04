@@ -422,45 +422,69 @@ function fakeStructureJson(prompt: string): string {
   });
 }
 
+const FENCE = "```";
+
 function fakePageMarkdown(prompt: string): string {
   const title = prompt.match(/标题：(.+)/)?.[1]?.trim() ?? "页面";
+  const summary = prompt.match(/概要：(.+)/)?.[1]?.trim() ?? "";
+  // 从相关源码段提取真实文件内容，让每个页面内容不同且含真实代码
+  const files = [...prompt.matchAll(/<file path="([^"]+)">\n([\s\S]*?)\n<\/file>/g)]
+    .map((m) => ({ path: m[1], content: m[2] }));
+  const lang = (p: string) => {
+    const ext = p.split(".").pop() ?? "";
+    return ({ ts: "typescript", tsx: "tsx", rs: "rust", md: "markdown", json: "json" } as Record<string, string>)[ext] ?? ext;
+  };
+
+  const flowByPage: Record<string, string> = {
+    overview: "R[仓库] --> P[repomix 打包]\n  P --> G[生成管线]\n  G --> W[可检索 Wiki]",
+    architecture: "UI[前端] <-- SSE -- S[Server]\n  S --> OC[opencode daemon]\n  S --> DB[(SQLite)]",
+    "data-persistence": "J[job 写入] --> CK[checkpoint]\n  CK --> Q[恢复续跑]\n  Q --> D[done]",
+    scheduling: "N[new job] --> Q[(队列)]\n  Q --> RU[running]\n  RU --> WQ[waiting_quota]\n  WQ --> RU",
+  };
+  const flow = flowByPage[titleToKey(prompt)] ?? "A[输入] --> B[处理]\n  B --> C[输出]";
+
+  const codeBlocks = files.slice(0, 2).map((f, i) => {
+    const lines = f.content.split("\n");
+    const excerpt = lines.slice(0, 18).join("\n");
+    const tail = lines.length > 18 ? "\n// …" : "";
+    return `## ${i === 0 ? "核心实现" : "相关代码"}（${f.path}）
+
+${FENCE}${lang(f.path)}
+${excerpt}${tail}
+${FENCE}
+
+以上为 \`${f.path}\` 的关键片段，完整实现请参考源文件。`;
+  }).join("\n\n");
+
+  const fileList = files.length
+    ? `\n## 本页覆盖的文件\n\n${files.map((f) => `- \`${f.path}\`（${f.content.split("\n").length} 行）`).join("\n")}\n`
+    : "";
+
   return `# ${title}
 
 > 演示内容：由 OpenWiki 管线自动生成。
 
 ## 概述
-该模块是仓库的核心组成部分之一，为上层调用提供稳定的能力封装。
+${summary || "该模块是仓库的核心组成部分之一，为上层调用提供稳定的能力封装。"}
 
 ## 结构示意
 
-\`\`\`mermaid
+${FENCE}mermaid
 flowchart LR
-  A[输入] --> B[处理]
-  B --> C[输出]
-\`\`\`
-
-## 核心类型
-
-\`\`\`typescript
-export interface JobSnapshot {
-  readonly id: number;
-  status: "queued" | "running" | "waiting_quota" | "done" | "error";
-  /** 下次额度重置时刻（UTC 午夜对齐），非等待态为 null */
-  resumeAt: Date | null;
-  steps: ReadonlyArray<StepSnapshot>;
-}
-
-export function isResumable(job: JobSnapshot): boolean {
-  return job.status === "waiting_quota" && job.resumeAt !== null
-    ? job.resumeAt.getTime() <= Date.now()
-    : job.status === "queued";
-}
-
-export const QUOTA_RESET_HOUR = 0 as const;
-\`\`\`
-
+  ${flow}
+${FENCE}
+${codeBlocks ? "\n" + codeBlocks : ""}
+${fileList}
 ## 关键点
 1. 模块职责单一，接口清晰。
 2. 与调度器通过事件总线解耦。
 `;
+}
+
+function titleToKey(prompt: string): string {
+  const t = prompt.match(/标题：(.+)/)?.[1] ?? "";
+  if (t.includes("持久")) return "data-persistence";
+  if (t.includes("调度") || t.includes("额度")) return "scheduling";
+  if (t.includes("架构")) return "architecture";
+  return "overview";
 }
