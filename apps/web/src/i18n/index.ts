@@ -8,6 +8,22 @@ export const LANG_KEY = "openwiki-lang";
 
 const zhCN = {
   common: { cancel: "取消", close: "关闭", retry: "重试", loading: "加载中…" },
+  update: {
+    check: "检查更新",
+    checking: "检查中…",
+    upToDate: "已是最新版本",
+    upToDateHint: "当前没有可用的更新，稍后会自动再次检查。",
+    foundToast: "发现新版本 {{version}}",
+    checkFailed: "检查更新失败",
+    availableTitle: "新版本 {{version}} 可用",
+    availableDesc: "当前版本 {{current}}。更新在后台下载，完成后将自动重启。",
+    downloadingTitle: "正在下载更新…",
+    downloadInstall: "下载并安装",
+    willRestart: "安装完成后应用将自动重启。",
+    installFailed: "安装失败",
+    desktopOnly: "自动更新仅在桌面应用内可用",
+    desktopOnlyHint: "浏览器/开发模式下请从 GitHub Releases 下载新版本。",
+  },
   brand: { tagline: "repo → knowledge" },
   sidebar: {
     knowledgeBase: "知识库",
@@ -156,6 +172,22 @@ const zhCN = {
 
 const en = {
   common: { cancel: "Cancel", close: "Close", retry: "Retry", loading: "Loading…" },
+  update: {
+    check: "Check for updates",
+    checking: "Checking…",
+    upToDate: "You're up to date",
+    upToDateHint: "No updates available right now; we'll check again automatically.",
+    foundToast: "New version {{version}} available",
+    checkFailed: "Update check failed",
+    availableTitle: "Version {{version}} is available",
+    availableDesc: "You are on {{current}}. The update downloads in the background and the app restarts automatically.",
+    downloadingTitle: "Downloading update…",
+    downloadInstall: "Download & install",
+    willRestart: "The app will restart automatically after installing.",
+    installFailed: "Install failed",
+    desktopOnly: "Auto-update is only available in the desktop app",
+    desktopOnlyHint: "In browser/dev mode, download new versions from GitHub Releases.",
+  },
   brand: { tagline: "repo → knowledge" },
   sidebar: {
     knowledgeBase: "Knowledge bases",

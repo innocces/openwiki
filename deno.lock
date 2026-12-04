@@ -20,6 +20,8 @@
     "npm:@tailwindcss/vite@^4.1.11": "4.3.5_vite@6.4.6_@types+node@24.19.4",
     "npm:@tauri-apps/api@^2.5.0": "2.12.5",
     "npm:@tauri-apps/plugin-http@^2.5.0": "2.9.0",
+    "npm:@tauri-apps/plugin-process@^2.3.0": "2.4.0",
+    "npm:@tauri-apps/plugin-updater@^2.9.0": "2.14.1",
     "npm:@types/node@24": "24.19.4",
     "npm:class-variance-authority@~0.7.1": "0.7.1",
     "npm:clsx@^2.1.1": "2.1.1",
@@ -1336,6 +1338,18 @@
     },
     "@tauri-apps/plugin-http@2.9.0": {
       "integrity": "sha512-q3HTsbyFk3E9H4slJr+egd6KdRF2Fn4BoZFGI3ZHb7PBT9snlsOOlZC5L4Q1+AlDDd6OHdf/KTM6DNUJ0RNMEQ==",
+      "dependencies": [
+        "@tauri-apps/api"
+      ]
+    },
+    "@tauri-apps/plugin-process@2.4.0": {
+      "integrity": "sha512-GddrmsSLAYrLa/yTXlXK/YRDzUgYeeOnUXTbiyvJWkmI424RmDPD3FVLeqcon7rv6O6ZfhBilcrHWnSo7o6hIQ==",
+      "dependencies": [
+        "@tauri-apps/api"
+      ]
+    },
+    "@tauri-apps/plugin-updater@2.14.1": {
+      "integrity": "sha512-Hr7nlBm1wT6xbwzjZ/S36YULazu8MNlj5vvOwMl47fXI7HTa5Bjl1PbDEwVHaZTAKzE1VZsUy35UqnbrQxmYQw==",
       "dependencies": [
         "@tauri-apps/api"
       ]
@@ -3242,6 +3256,8 @@
           "npm:@tailwindcss/vite@^4.1.11",
           "npm:@tauri-apps/api@^2.5.0",
           "npm:@tauri-apps/plugin-http@^2.5.0",
+          "npm:@tauri-apps/plugin-process@^2.3.0",
+          "npm:@tauri-apps/plugin-updater@^2.9.0",
           "npm:class-variance-authority@~0.7.1",
           "npm:clsx@^2.1.1",
           "npm:i18next@^25.6.0",
