@@ -25,6 +25,7 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 - **演示视频**：[60 秒基础操作演示](https://openwiki-download.<ACCOUNT>.workers.dev/demo/demo.webm)（见下载页）
 - **编辑器风代码渲染**：shiki 全语言语法高亮、行号、一键复制；Mermaid 架构图
 - **额度续跑**：免费额度耗尽自动暂停（UTC 午夜重置倒计时），重置后从断点续跑，不重复消耗
+- **Token 统计**：任务面板实时展示本次生成的输入 / 输出 / 合计 token 与 LLM 调用次数
 - **模型巡检**：每 6 小时拉取 OpenCode 免费模型清单，评分推荐（依据透明展示），模型失效自动切换或交由用户选择
 - **本地检索**：SQLite FTS5 全文索引离线可用；可选配置 embedding key 启用语义混合检索
 - **MCP server**：把已生成的知识库接入 Claude Code / opencode 等客户端 —— 接入指南见 [docs/mcp.md](docs/mcp.md)

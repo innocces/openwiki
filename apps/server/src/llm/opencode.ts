@@ -14,13 +14,20 @@ export interface ModelInfo {
   free: boolean;
 }
 
+/** 单次 LLM 调用的 token 消耗（用于任务进度展示，不写入模型额度系统） */
+export interface TokenUsage {
+  input: number;
+  output: number;
+  total: number;
+}
+
 export interface RunTaskOptions {
   model: string; // provider/model 形如 opencode/big-pickle
   prompt: string;
   workDir?: string;
   /** 最多等多久（毫秒） */
   timeoutMs?: number;
-  onEvent?: (e: { kind: "text" | "status"; text: string }) => void;
+  onEvent?: (e: { kind: "text" | "status" | "usage"; text: string; usage?: TokenUsage }) => void;
 }
 
 export interface RunTaskResult {
@@ -28,6 +35,7 @@ export interface RunTaskResult {
   text: string;
   sessionId?: string;
   raw?: string;
+  usage?: TokenUsage;
 }
 
 const CLI = "opencode";
@@ -194,18 +202,25 @@ export function recommend(free: ModelInfo[]): ModelInfo | null {
 // ---------- task execution ----------
 
 export async function runTask(opts: RunTaskOptions): Promise<RunTaskResult> {
-  if (Deno.env.get("OPENWIKI_FAKE_LLM") === "1") return fakeRun(opts);
-  const base = await ensureService();
-  if (base) {
-    try {
-      return await runViaApi(base, opts);
-    } catch (e) {
-      // API 路径失败（协议变更等）→ CLI 兜底
-      opts.onEvent?.({ kind: "status", text: `service API 失败，回退 CLI：${(e as Error).message}` });
-      return await runViaCli(opts);
+  let result: RunTaskResult;
+  if (Deno.env.get("OPENWIKI_FAKE_LLM") === "1") {
+    result = await fakeRun(opts);
+  } else {
+    const base = await ensureService();
+    if (base) {
+      try {
+        result = await runViaApi(base, opts);
+      } catch (e) {
+        // API 路径失败（协议变更等）→ CLI 兜底
+        opts.onEvent?.({ kind: "status", text: `service API 失败，回退 CLI：${(e as Error).message}` });
+        result = await runViaCli(opts);
+      }
+    } else {
+      result = await runViaCli(opts);
     }
   }
-  return await runViaCli(opts);
+  if (result.usage) opts.onEvent?.({ kind: "usage", text: "", usage: result.usage });
+  return result;
 }
 
 /** 通过后台服务 HTTP API 执行：建会话 → 发 prompt → 等待完成 → 取消息 */
@@ -242,7 +257,7 @@ async function runViaApi(base: string, opts: RunTaskOptions): Promise<RunTaskRes
   });
   const messages = mRes.ok ? await mRes.json() : [];
   const text = extractAssistantText(messages);
-  return { ok: text.length > 0, text, sessionId, raw: JSON.stringify(messages).slice(0, 4000) };
+  return { ok: text.length > 0, text, sessionId, raw: JSON.stringify(messages).slice(0, 4000), usage: extractUsage(messages) };
 }
 
 async function waitSessionDone(
@@ -273,6 +288,31 @@ async function waitSessionDone(
     }
   }
   throw new Error("等待 agent 完成超时（timeout）");
+}
+
+/** 从 opencode session message（或 CLI JSON 输出）中提取 token 统计。字段名因版本而异，防御式读取。 */
+function extractUsage(messages: unknown): TokenUsage | undefined {
+  const arr = Array.isArray(messages) ? messages : (messages ? [messages] : []);
+  let input = 0;
+  let output = 0;
+  let found = false;
+  for (const m of arr) {
+    if (!m || typeof m !== "object") continue;
+    const msg = m as Record<string, unknown>;
+    const info = (msg.info ?? {}) as Record<string, unknown>;
+    const t = (info.tokens ?? msg.tokens ?? info.usage ?? msg.usage) as Record<string, unknown> | undefined;
+    if (!t || typeof t !== "object") continue;
+    const cache = (t.cache ?? {}) as Record<string, unknown>;
+    const i = tokNum(t.input) + tokNum(cache.read) + tokNum(cache.write) + tokNum(t.promptTokens);
+    const o = tokNum(t.output) + tokNum(t.reasoning) + tokNum(t.completionTokens);
+    if (i > 0 || o > 0) { input += i; output += o; found = true; }
+  }
+  if (!found) return undefined;
+  return { input, output, total: input + output };
+}
+
+function tokNum(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
 }
 
 function extractAssistantText(messages: unknown): string {
@@ -316,10 +356,12 @@ async function runViaCli(opts: RunTaskOptions): Promise<RunTaskResult> {
   const stderr = new TextDecoder().decode(out.stderr);
   await Deno.remove(tmpPrompt).catch(() => {});
   const text = parseCliJsonOutput(stdout) || stdout.trim();
+  let usage: TokenUsage | undefined;
+  try { usage = extractUsage(JSON.parse(stdout)); } catch { /* 非 JSON → 无统计 */ }
   if (!out.success && !text) {
-    return { ok: false, text: stderr || stdout, raw: stderr };
+    return { ok: false, text: stderr || stdout, raw: stderr, usage };
   }
-  return { ok: text.length > 0, text, raw: (stderr && stderr.slice(0, 2000)) || undefined };
+  return { ok: text.length > 0, text, raw: (stderr && stderr.slice(0, 2000)) || undefined, usage };
 }
 
 function parseCliJsonOutput(stdout: string): string {
@@ -354,7 +396,10 @@ async function fakeRun(opts: RunTaskOptions): Promise<RunTaskResult> {
   // 依据 prompt 类型返回结构化内容，让整条管线可脱离 LLM 跑通（e2e/演示）
   const isStructure = /只输出 JSON/.test(opts.prompt);
   const text = isStructure ? fakeStructureJson(opts.prompt) : fakePageMarkdown(opts.prompt);
-  return { ok: true, text, sessionId: "fake-session" };
+  // 演示统计：按字符数粗估（中文约 1.5 字符/token，代码约 3 字符/token）
+  const input = Math.ceil(opts.prompt.length / 2);
+  const output = Math.ceil(text.length / 2);
+  return { ok: true, text, sessionId: "fake-session", usage: { input, output, total: input + output } };
 }
 
 const fakeCounter = { value: "0" };

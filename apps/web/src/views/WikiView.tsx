@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
-  RefreshCw, Sparkles,
+  Coins, RefreshCw, Sparkles,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, type Job, type PageMeta, type Repo, type Step } from "../api.ts";
@@ -18,6 +18,10 @@ interface RepoDetail {
   pages: PageMeta[];
   jobs: Job[];
 }
+
+interface TokenStats { input: number; output: number; total: number; calls: number }
+const EMPTY_TOKENS: TokenStats = { input: 0, output: 0, total: 0, calls: 0 };
+const fmtTokens = (n: number) => n.toLocaleString();
 
 export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
   const { t } = useTranslation();
@@ -62,11 +66,19 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
   }, [job?.status, job?.id, tick === -1]);
 
   const progress = useMemo(() => {
-    if (!job) return { pct: 0, current: "", done: 0, total: 0 };
-    const p = JSON.parse(job.progress_json || "{}") as { pct?: number; current?: string; done?: number; total?: number };
+    if (!job) return { pct: 0, current: "", done: 0, total: 0, tokens: EMPTY_TOKENS };
+    const p = JSON.parse(job.progress_json || "{}") as {
+      pct?: number; current?: string; done?: number; total?: number; tokens?: Partial<TokenStats>;
+    };
     const total = p.total ?? steps.length ?? 0;
     const done = p.done ?? steps.filter((s) => s.status === "done").length;
-    return { pct: total ? Math.round((done / total) * 100) : 0, current: p.current ?? "", done, total };
+    const tokens: TokenStats = {
+      input: p.tokens?.input ?? 0,
+      output: p.tokens?.output ?? 0,
+      total: p.tokens?.total ?? 0,
+      calls: p.tokens?.calls ?? 0,
+    };
+    return { pct: total ? Math.round((done / total) * 100) : 0, current: p.current ?? "", done, total, tokens };
   }, [job, steps]);
 
   if (repoId < 0) {
@@ -144,7 +156,7 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
 function JobPanel({ job, steps, progress, onRetry }: {
   job: Job;
   steps: Step[];
-  progress: { pct: number; current: string; done: number; total: number };
+  progress: { pct: number; current: string; done: number; total: number; tokens: TokenStats };
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
@@ -161,6 +173,18 @@ function JobPanel({ job, steps, progress, onRetry }: {
       </div>
 
       {job.status === "waiting_quota" && job.resume_at && <QuotaCountdown resumeAt={job.resume_at} />}
+
+      {progress.tokens.calls > 0 && (
+        <div className="mt-3 flex items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
+          <Coins className="size-3.5 shrink-0 text-primary/80" />
+          <span>{t("wiki.tokenUsage", {
+            input: fmtTokens(progress.tokens.input),
+            output: fmtTokens(progress.tokens.output),
+            total: fmtTokens(progress.tokens.total),
+            calls: progress.tokens.calls,
+          })}</span>
+        </div>
+      )}
 
       <div className="mt-3 space-y-0.5">
         {steps.map((s) => (

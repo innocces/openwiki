@@ -44,6 +44,11 @@ Deno.test("e2e: pipeline.wiki — 全链路生成 4 页 wiki 并建索引", asyn
       new Set(bodies).size === bodies.length,
       `各页正文应互不相同：${bodies.length} 页只有 ${new Set(bodies).size} 种`,
     );
+
+    // token 统计：结构生成 + 4 页生成共 5 次 LLM 调用，总量应为正且分项自洽
+    const tk = snap.progress.tokens;
+    assert(tk && tk.calls >= 5, `应统计 ≥5 次 LLM 调用，实际 ${tk?.calls ?? 0}`);
+    assert(tk.total === tk.input + tk.output && tk.total > 0, `token 分项应自洽且为正：${JSON.stringify(tk)}`);
   } finally {
     await server.dispose();
   }

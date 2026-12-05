@@ -93,7 +93,10 @@ export async function createLocalRepo(baseUrl: string, localPath: string, o: Rep
 
 export interface JobSnapshot {
   status: string;
-  progress: { done: number; total: number; pct: number; pagesDone: number };
+  progress: {
+    done: number; total: number; pct: number; pagesDone: number;
+    tokens?: { input: number; output: number; total: number; calls: number };
+  };
   error: string | null;
   steps: { kind: string; status: string; error: string | null }[];
 }

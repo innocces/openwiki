@@ -1,6 +1,6 @@
 // LLM 任务封装：prompt 构造 + 输出校验。prompt 设计参考 deepwiki-open 的
 // prompts.py / generator.json 模式（结构生成 → 分页生成两段式）。
-import { runTask } from "../llm/opencode.ts";
+import { runTask, type RunTaskOptions } from "../llm/opencode.ts";
 
 export interface PagePlan {
   key: string; // 稳定标识，如 "architecture-overview"
@@ -18,7 +18,7 @@ export async function generateStructure(
   tree: string,
   readme: string | null,
   existingWiki: ExistingWikiPage[] = [],
-  onEvent?: (e: { kind: "text" | "status"; text: string }) => void,
+  onEvent?: RunTaskOptions["onEvent"],
 ): Promise<PagePlan[]> {
   const enhanceBlock = existingWiki.length
     ? `
@@ -96,7 +96,7 @@ export async function generatePage(
   fileContents: string,
   parentSummaries: string[],
   existingOriginal: string | null = null,
-  onEvent?: (e: { kind: "text" | "status"; text: string }) => void,
+  onEvent?: RunTaskOptions["onEvent"],
 ): Promise<string> {
   const prompt = `你是技术文档作者，为仓库「${repoName}」撰写 wiki 页面。
 
@@ -133,7 +133,7 @@ export async function answerQuestion(
   repoName: string,
   question: string,
   contextChunks: string,
-  onEvent?: (e: { kind: "text" | "status"; text: string }) => void,
+  onEvent?: RunTaskOptions["onEvent"],
 ): Promise<string> {
   const prompt = `基于以下从仓库「${repoName}」检索到的源码片段回答问题。
 只依据给出内容作答，内容不足时明确说明。引用来源时给出文件路径。用中文回答。

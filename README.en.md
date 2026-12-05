@@ -20,6 +20,7 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 - **Refine existing wiki**: detects existing docs (`docs/wiki`, `wiki/` and similar); keeps what works, fills gaps, upgrades stale content
 - **Editor-grade code rendering**: shiki syntax highlighting for all languages, line numbers, one-click copy; Mermaid diagrams
 - **Quota-aware resume**: jobs pause on free-quota exhaustion (UTC-midnight countdown) and resume from the last checkpoint — no wasted tokens
+- **Token stats**: the job panel shows input / output / total tokens and LLM call count in real time
 - **Model inspection**: OpenCode free-model list refreshed every 6h with transparent scoring; expired models auto-switch (opt-in) or hand-pick
 - **Local search**: SQLite FTS5 full-text index works offline; optional embedding key for hybrid semantic search
 - **MCP server**: expose generated knowledge bases to Claude Code / opencode / other MCP clients — see [docs/mcp.en.md](docs/mcp.en.md)

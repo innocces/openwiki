@@ -3,7 +3,7 @@
 import { db, cfg, touch } from "./db.ts";
 import { publish } from "./events.ts";
 import { classifyError, nextQuotaResetIso } from "./llm/classify.ts";
-import { fetchFreeModels, recommend, type ModelInfo } from "./llm/opencode.ts";
+import { fetchFreeModels, recommend, type ModelInfo, type TokenUsage, type RunTaskOptions } from "./llm/opencode.ts";
 import { ingestLocal, ingestRemote, readFilesCapped } from "./pipeline/ingest.ts";
 import { generateStructure, generatePage, type PagePlan } from "./pipeline/llmtask.ts";
 import { indexRepo } from "./pipeline/indexer.ts";
@@ -121,7 +121,11 @@ async function executeStep(job: JobRow, step: StepRow): Promise<Outcome> {
   touch("job_step", step.id, { status: "running", model: job.model });
   publish({ type: "step:update", jobId: job.id, stepId: step.id, status: "running", title: step.title });
 
-  const onEvent = (e: { kind: string; text: string }) => {
+  const onEvent: NonNullable<RunTaskOptions["onEvent"]> = (e) => {
+    if (e.kind === "usage" && e.usage) {
+      addTokenUsage(job.id, e.usage);
+      return;
+    }
     publish({ type: "step:update", jobId: job.id, stepId: step.id, status: "running", title: step.title, detail: e.text.slice(0, 200) });
   };
 
@@ -136,7 +140,7 @@ async function executeStep(job: JobRow, step: StepRow): Promise<Outcome> {
   }
 }
 
-async function dispatchStep(job: JobRow, step: StepRow, onEvent: (e: { kind: string; text: string }) => void): Promise<string> {
+async function dispatchStep(job: JobRow, step: StepRow, onEvent: NonNullable<RunTaskOptions["onEvent"]>): Promise<string> {
   const repo = db().prepare("SELECT * FROM repo WHERE id=?").get(job.repo_id) as unknown as RepoRow;
   switch (step.kind) {
     case "ingest": {
@@ -267,6 +271,24 @@ function insertStep(jobId: number, seq: number, kind: string, title: string, inp
   ).run(jobId, seq, kind, title, input ?? null);
 }
 
+/** 累加 token 消耗到 job 进度（每次 LLM 调用实时落库 + SSE 推送） */
+function addTokenUsage(jobId: number, usage: TokenUsage) {
+  const row = db().prepare("SELECT progress_json FROM job WHERE id=?").get(jobId) as
+    | { progress_json: string }
+    | undefined;
+  if (!row) return;
+  const p = JSON.parse(row.progress_json || "{}") as Record<string, unknown>;
+  const prev = (p.tokens ?? {}) as Partial<TokenUsage> & { calls?: number };
+  p.tokens = {
+    input: (prev.input ?? 0) + usage.input,
+    output: (prev.output ?? 0) + usage.output,
+    total: (prev.total ?? 0) + usage.total,
+    calls: (prev.calls ?? 0) + 1,
+  };
+  touch("job", jobId, { progress_json: JSON.stringify(p) });
+  publish({ type: "job:update", jobId, status: "running", progress: p });
+}
+
 function updateProgress(jobId: number, justDone: StepRow) {
   const d = db();
   const total = (d.prepare("SELECT COUNT(*) c FROM job_step WHERE job_id=? AND kind IN ('ingest','structure','page','index')")
@@ -275,11 +297,18 @@ function updateProgress(jobId: number, justDone: StepRow) {
     .get(jobId) as { c: number }).c;
   const pages = d.prepare("SELECT COUNT(*) c FROM wiki_page WHERE repo_id=(SELECT repo_id FROM job WHERE id=?) AND status='done'")
     .get(jobId) as { c: number };
+  const cur = d.prepare("SELECT progress_json FROM job WHERE id=?").get(jobId) as
+    | { progress_json: string }
+    | undefined;
+  const tokens = cur
+    ? (JSON.parse(cur.progress_json || "{}").tokens ?? { input: 0, output: 0, total: 0, calls: 0 })
+    : { input: 0, output: 0, total: 0, calls: 0 };
   const progress = {
     done, total,
     current: justDone.title,
     pagesDone: pages.c,
     pct: total ? Math.round((done / total) * 100) : 0,
+    tokens,
   };
   touch("job", jobId, { progress_json: JSON.stringify(progress) });
   jobEvent(jobId, "running");
