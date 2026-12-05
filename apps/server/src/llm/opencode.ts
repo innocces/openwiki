@@ -437,7 +437,7 @@ function fakePageMarkdown(prompt: string): string {
 
   const flowByPage: Record<string, string> = {
     overview: "R[仓库] --> P[repomix 打包]\n  P --> G[生成管线]\n  G --> W[可检索 Wiki]",
-    architecture: "UI[前端] <-- SSE -- S[Server]\n  S --> OC[opencode daemon]\n  S --> DB[(SQLite)]",
+    architecture: "UI[前端] -->|HTTP| S[Server]\n  S -->|SSE| UI\n  S --> OC[opencode daemon]\n  S --> DB[(SQLite)]",
     "data-persistence": "J[job 写入] --> CK[checkpoint]\n  CK --> Q[恢复续跑]\n  Q --> D[done]",
     scheduling: "N[new job] --> Q[(队列)]\n  Q --> RU[running]\n  RU --> WQ[waiting_quota]\n  WQ --> RU",
   };

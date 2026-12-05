@@ -9,7 +9,8 @@
 
 ```mermaid
 flowchart LR
-  UI[前端] <-- SSE -- S[Server]
+  UI[前端] -->|HTTP| S[Server]
+  S -->|SSE| UI
   S --> OC[opencode daemon]
   S --> DB[(SQLite)]
 ```
