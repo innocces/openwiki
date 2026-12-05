@@ -6,10 +6,8 @@ import { App } from "./App.tsx";
 import "./index.css";
 
 createRoot(document.getElementById("root")!).render(
-  <>
+  <TooltipProvider>
     <App />
-    <TooltipProvider>
-      <Toaster position="bottom-right" theme="dark" richColors closeButton />
-    </TooltipProvider>
-  </>,
+    <Toaster position="bottom-right" theme="dark" richColors closeButton />
+  </TooltipProvider>,
 );
