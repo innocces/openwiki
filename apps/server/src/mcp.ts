@@ -13,7 +13,7 @@ export async function handleMcpPost(body: unknown): Promise<Response> {
     return jsonRpc(req.id, {
       protocolVersion: "2025-06-18",
       capabilities: { tools: {} },
-      serverInfo: { name: "openwiki-mcp", version: "0.1.1" },
+      serverInfo: { name: "openwiki-mcp", version: "0.1.2" },
     });
   }
   if (req.method === "notifications/initialized") {
