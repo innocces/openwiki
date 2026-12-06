@@ -74,12 +74,12 @@ export function App() {
     | { phase: "error"; message: string }
   >({ phase: "idle" });
 
-  const refreshRepos = useCallback(async () => {
+  const refreshRepos = useCallback(async (autoSelect = true) => {
     try {
       const d = await api<{ repos: Repo[] }>("/api/repos");
       setRepos(d.repos);
       setView((v) => {
-        if (v.kind === "wiki" && v.repoId === -1 && d.repos.length > 0) {
+        if (autoSelect && v.kind === "wiki" && v.repoId === -1 && d.repos.length > 0) {
           return { kind: "wiki", repoId: d.repos[0].id };
         }
         return v;
@@ -94,6 +94,12 @@ export function App() {
     void refreshRepos();
   }, [refreshRepos]);
 
+  // 删除后关闭正在查看的库；刷新时不自动选中其它库，否则右侧会“跳到”另一篇 wiki
+  const closeDeletedRepo = useCallback((repoId: number) => {
+    setView((v) => (v.kind === "wiki" && v.repoId === repoId ? { kind: "wiki", repoId: -1 } : v));
+    void refreshRepos(false);
+  }, [refreshRepos]);
+
   const deleteRepo = async (repo: Repo) => {
     if (repo.locked === 1) return;
     setDeleteBusy(true);
@@ -101,8 +107,7 @@ export function App() {
       await api(`/api/repos/${repo.id}`, { method: "DELETE" });
       toast.success(t("repos.deleted"), { description: repo.name });
       setDeletingRepo(null);
-      setView((v) => (v.kind === "wiki" && v.repoId === repo.id ? { kind: "wiki", repoId: -1 } : v));
-      void refreshRepos();
+      closeDeletedRepo(repo.id);
     } catch (e) {
       toast.error(t("repos.lockFailed", { msg: (e as Error).message }));
     } finally {
@@ -115,7 +120,8 @@ export function App() {
     let cancelled = false;
     openEvents((ev) => {
       const t = ev.type as string;
-      if (t === "repo:update" || t === "job:update") void refreshRepos();
+      // SSE 刷新只更新列表，不自动切换当前视图（否则删除当前库后会被另一个库抢占）
+      if (t === "repo:update" || t === "job:update") void refreshRepos(false);
       if (t === "job:update") {
         const detail = ev.detail as string | undefined;
         const status = ev.status as string;
@@ -257,6 +263,7 @@ export function App() {
             repos={repos}
             onChanged={() => void refreshRepos()}
             onOpen={(repoId) => setView({ kind: "wiki", repoId })}
+            onDeleted={closeDeletedRepo}
           />
         )}
         {view.kind === "setup" && <SetupView />}

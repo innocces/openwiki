@@ -11,10 +11,11 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "../components/ui/dialog.tsx";
 
-export function ReposView({ repos, onChanged, onOpen }: {
+export function ReposView({ repos, onChanged, onOpen, onDeleted }: {
   repos: Repo[];
   onChanged: () => void;
   onOpen: (repoId: number) => void;
+  onDeleted: (repoId: number) => void;
 }) {
   const { t } = useTranslation();
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -45,7 +46,7 @@ export function ReposView({ repos, onChanged, onOpen }: {
       await api(`/api/repos/${deleting.id}`, { method: "DELETE" });
       toast.success(t("repos.deleted"), { description: deleting.name });
       setDeleting(null);
-      onChanged();
+      onDeleted(deleting.id);
     } catch (e) {
       toast.error(t("repos.lockFailed", { msg: (e as Error).message }));
     } finally {
