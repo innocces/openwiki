@@ -142,12 +142,16 @@ export async function listModels(): Promise<ModelInfo[]> {
             cost?: { text?: { input?: { price?: number }; output?: { price?: number } } };
           };
           const price = (meta.cost?.text?.input?.price ?? 1) + (meta.cost?.text?.output?.price ?? 1);
+          // inference 端点返回裸 id（如 mimo-v2.6-flash-free），但 opencode CLI/API
+          // 只接受 provider/model 格式，必须补上 opencode/ 前缀，否则 Invalid model reference
+          const rawId = String(meta.id ?? "");
+          const id = rawId.includes("/") ? rawId : `opencode/${rawId}`;
           return {
-            id: meta.id,
-            provider: meta.owned_by ?? meta.id.split("/")[0] ?? "opencode",
+            id,
+            provider: meta.owned_by ?? id.split("/")[0] ?? "opencode",
             name: meta.name,
             contextLength: meta.limit?.context,
-            free: price === 0 || isFreeModel(meta.id),
+            free: price === 0 || isFreeModel(id),
           };
         })
         .filter((m) => m.id);
@@ -206,17 +210,15 @@ export async function runTask(opts: RunTaskOptions): Promise<RunTaskResult> {
   if (Deno.env.get("OPENWIKI_FAKE_LLM") === "1") {
     result = await fakeRun(opts);
   } else {
-    const base = await ensureService();
-    if (base) {
-      try {
-        result = await runViaApi(base, opts);
-      } catch (e) {
-        // API 路径失败（协议变更等）→ CLI 兜底
-        opts.onEvent?.({ kind: "status", text: `service API 失败，回退 CLI：${(e as Error).message}` });
-        result = await runViaCli(opts);
-      }
-    } else {
+    // 首选本机 opencode CLI：免费模型无需登录，CLI 自身会连接常驻 daemon。
+    // 仅当 CLI 无法启动（命令缺失等）才回退到 daemon HTTP API。
+    try {
       result = await runViaCli(opts);
+    } catch (e) {
+      opts.onEvent?.({ kind: "status", text: `CLI 不可用，回退 service API：${(e as Error).message}` });
+      const base = await ensureService();
+      if (!base) throw e;
+      result = await runViaApi(base, opts);
     }
   }
   if (result.usage) opts.onEvent?.({ kind: "usage", text: "", usage: result.usage });
@@ -300,7 +302,8 @@ function extractUsage(messages: unknown): TokenUsage | undefined {
     if (!m || typeof m !== "object") continue;
     const msg = m as Record<string, unknown>;
     const info = (msg.info ?? {}) as Record<string, unknown>;
-    const t = (info.tokens ?? msg.tokens ?? info.usage ?? msg.usage) as Record<string, unknown> | undefined;
+    const part = (msg.part ?? {}) as Record<string, unknown>;
+    const t = (info.tokens ?? msg.tokens ?? info.usage ?? msg.usage ?? part.tokens ?? part.usage) as Record<string, unknown> | undefined;
     if (!t || typeof t !== "object") continue;
     const cache = (t.cache ?? {}) as Record<string, unknown>;
     const i = tokNum(t.input) + tokNum(cache.read) + tokNum(cache.write) + tokNum(t.promptTokens);
@@ -356,8 +359,11 @@ async function runViaCli(opts: RunTaskOptions): Promise<RunTaskResult> {
   const stderr = new TextDecoder().decode(out.stderr);
   await Deno.remove(tmpPrompt).catch(() => {});
   const text = parseCliJsonOutput(stdout) || stdout.trim();
-  let usage: TokenUsage | undefined;
-  try { usage = extractUsage(JSON.parse(stdout)); } catch { /* 非 JSON → 无统计 */ }
+  const events: unknown[] = [];
+  for (const line of stdout.split("\n")) {
+    try { events.push(JSON.parse(line)); } catch { /* 非 JSON 行忽略 */ }
+  }
+  const usage = extractUsage(events);
   if (!out.success && !text) {
     return { ok: false, text: stderr || stdout, raw: stderr, usage };
   }
@@ -365,15 +371,23 @@ async function runViaCli(opts: RunTaskOptions): Promise<RunTaskResult> {
 }
 
 function parseCliJsonOutput(stdout: string): string {
-  try {
-    const j = JSON.parse(stdout);
-    // 防御式：常见 shape { text } | { content } | { messages: [...] }
-    if (typeof j.text === "string") return j.text;
-    if (typeof j.content === "string") return j.content;
-    const msgs = j.messages ?? j.parts;
-    if (Array.isArray(msgs)) return extractAssistantText(msgs);
-  } catch { /* 非 JSON → 原样输出 */ }
-  return "";
+  // `opencode run --format json` 输出逐行事件：step_start / text / step_finish。
+  // 正文在 type=text 事件的 part.text 中，需逐行提取并拼接。
+  const out: string[] = [];
+  for (const line of stdout.split("\n")) {
+    const s = line.trim();
+    if (!s) continue;
+    try {
+      const j = JSON.parse(s) as Record<string, unknown>;
+      if (typeof j.text === "string") { out.push(j.text); continue; }
+      if (typeof j.content === "string") { out.push(j.content); continue; }
+      const part = j.part as Record<string, unknown> | undefined;
+      if (part && typeof part.text === "string") { out.push(part.text); continue; }
+      const msgs = j.messages ?? j.parts;
+      if (Array.isArray(msgs)) out.push(extractAssistantText(msgs));
+    } catch { /* 非 JSON 行忽略 */ }
+  }
+  return out.join("\n").trim();
 }
 
 // ---------- fake 模式 ----------
