@@ -26,6 +26,7 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 - **编辑器风代码渲染**：shiki 全语言语法高亮、行号、一键复制；Mermaid 架构图
 - **额度续跑**：免费额度耗尽自动暂停（UTC 午夜重置倒计时），重置后从断点续跑，不重复消耗
 - **Token 统计**：任务面板实时展示本次生成的输入 / 输出 / 合计 token 与 LLM 调用次数
+- **知识库管理**：独立页面锁定 / 解锁 / 删除知识库（锁定后禁止删除与重新生成），侧栏单项支持快捷删除
 - **模型巡检**：每 6 小时拉取 OpenCode 免费模型清单，评分推荐（依据透明展示），模型失效自动切换或交由用户选择
 - **本地检索**：SQLite FTS5 全文索引离线可用；可选配置 embedding key 启用语义混合检索
 - **MCP server**：把已生成的知识库接入 Claude Code / opencode 等客户端 —— 接入指南见 [docs/mcp.md](docs/mcp.md)
@@ -42,6 +43,8 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 | *模型管理：免费模型清单 · 透明评分依据* | *本地全文检索（离线可用）* |
 | ![环境检测](docs/screenshots/setup.png) | ![法律信息](docs/screenshots/licenses.png) |
 | *环境检测：缺失说明 + 引导安装（支持国内镜像）* | *法律信息：许可 · 免责 · 隐私提示* |
+| ![知识库管理](docs/screenshots/repos.png) | |
+| *知识库管理：锁定 / 解锁 · 删除保护* | |
 
 下载页（GitHub Pages）：
 

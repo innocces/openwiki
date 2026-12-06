@@ -21,6 +21,7 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 - **Editor-grade code rendering**: shiki syntax highlighting for all languages, line numbers, one-click copy; Mermaid diagrams
 - **Quota-aware resume**: jobs pause on free-quota exhaustion (UTC-midnight countdown) and resume from the last checkpoint — no wasted tokens
 - **Token stats**: the job panel shows input / output / total tokens and LLM call count in real time
+- **Knowledge base management**: lock / unlock / delete in a dedicated page (locked bases cannot be deleted or regenerated), plus quick delete per sidebar item
 - **Model inspection**: OpenCode free-model list refreshed every 6h with transparent scoring; expired models auto-switch (opt-in) or hand-pick
 - **Local search**: SQLite FTS5 full-text index works offline; optional embedding key for hybrid semantic search
 - **MCP server**: expose generated knowledge bases to Claude Code / opencode / other MCP clients — see [docs/mcp.en.md](docs/mcp.en.md)
@@ -37,6 +38,8 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 | *Models: free-model list with transparent scoring* | *Local full-text search (offline)* |
 | ![Environment](docs/screenshots/setup.png) | ![Legal](docs/screenshots/licenses.png) |
 | *Environment: guided install with China-mirror option* | *Legal: licenses · disclaimers · privacy notices* |
+| ![Knowledge bases](docs/screenshots/repos.png) | |
+| *Knowledge bases: lock / unlock · delete protection* | |
 
 Download page (GitHub Pages):
 
