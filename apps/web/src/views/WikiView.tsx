@@ -4,12 +4,16 @@ import {
   AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
   Coins, RefreshCw, Sparkles,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { api, type Job, type PageMeta, type Repo, type Step } from "../api.ts";
+import { api, type Job, type ModelInfo, type PageMeta, type Repo, type Step } from "../api.ts";
 import { RepoStatusBadge } from "../App.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "../components/ui/dialog.tsx";
 import { Progress, ScrollArea, Tooltip } from "../components/ui/misc.tsx";
 import { cn } from "../lib/utils.ts";
 
@@ -29,6 +33,11 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
   const [activePage, setActivePage] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
   const [tick, setTick] = useState(0);
+  const [retryJob, setRetryJob] = useState<Job | null>(null);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [recommended, setRecommended] = useState<string | null>(null);
+  const [pickedModel, setPickedModel] = useState("");
+  const [retryBusy, setRetryBusy] = useState(false);
 
   const job = detail?.jobs[0] ?? null;
   const repoName = repos.find((r) => r.id === repoId)?.name ?? "";
@@ -44,6 +53,41 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
         const first = d.pages.find((p) => p.status === "done");
         if (first) setActivePage(first.page_key);
       }
+    }
+  };
+
+  // 模型失效时打开选择弹窗：列出当前免费模型，用户选定后带 model 重试
+  const openModelDialog = async (j: Job) => {
+    setRetryJob(j);
+    setPickedModel(j.model ?? "");
+    try {
+      const d = await api<{ models: ModelInfo[]; recommended: string | null }>("/api/models");
+      setModels(d.models);
+      setRecommended(d.recommended);
+      if (!j.model || !d.models.some((m) => m.id === j.model)) {
+        setPickedModel(d.recommended ?? d.models[0]?.id ?? "");
+      }
+    } catch (e) {
+      toast.error(t("wiki.retryFailed", { msg: (e as Error).message }));
+    }
+  };
+
+  const retryWithModel = async () => {
+    if (!retryJob || !pickedModel) return;
+    setRetryBusy(true);
+    try {
+      await api(`/api/jobs/${retryJob.id}/retry`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: pickedModel }),
+      });
+      toast.success(t("wiki.retryDone"), { description: pickedModel });
+      setRetryJob(null);
+      void loadDetail();
+    } catch (e) {
+      toast.error(t("wiki.retryFailed", { msg: (e as Error).message }));
+    } finally {
+      setRetryBusy(false);
     }
   };
 
@@ -128,7 +172,13 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
           </nav>
         </ScrollArea>
         {job && (
-          <JobPanel job={job} steps={steps} progress={progress} onRetry={() => void loadDetail()} />
+          <JobPanel
+            job={job}
+            steps={steps}
+            progress={progress}
+            onRetry={() => void loadDetail()}
+            onPickModel={() => { void openModelDialog(job); }}
+          />
         )}
       </aside>
 
@@ -149,15 +199,52 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
           )}
         </div>
       </ScrollArea>
+
+      <Dialog open={retryJob !== null} onOpenChange={(v) => !v && setRetryJob(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("wiki.chooseModelTitle")}</DialogTitle>
+            <DialogDescription>{t("wiki.chooseModelDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-72 space-y-1.5 overflow-y-auto">
+            {models.map((m) => (
+              <button
+                key={m.id}
+                className={cn(
+                  "flex w-full cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-left text-xs transition-colors",
+                  pickedModel === m.id ? "border-primary bg-primary/10" : "hover:bg-accent",
+                )}
+                onClick={() => setPickedModel(m.id)}
+              >
+                <span className="flex-1 truncate font-mono">{m.id}</span>
+                {m.id === recommended && (
+                  <Badge variant="success" className="gap-1"><Sparkles className="size-3" />{t("wiki.recBadge")}</Badge>
+                )}
+              </button>
+            ))}
+            {models.length === 0 && (
+              <p className="py-6 text-center text-xs text-muted-foreground">{t("wiki.modelsLoading")}</p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRetryJob(null)}>{t("common.cancel")}</Button>
+            <Button disabled={retryBusy || !pickedModel} onClick={() => void retryWithModel()}>
+              <RefreshCw className={retryBusy ? "animate-spin" : ""} />
+              {retryBusy ? t("wiki.retrying") : t("wiki.retry")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function JobPanel({ job, steps, progress, onRetry }: {
+function JobPanel({ job, steps, progress, onRetry, onPickModel }: {
   job: Job;
   steps: Step[];
   progress: { pct: number; current: string; done: number; total: number; tokens: TokenStats };
   onRetry: () => void;
+  onPickModel: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -225,7 +312,12 @@ function JobPanel({ job, steps, progress, onRetry }: {
       )}
 
       {["error", "model_expired", "waiting_quota", "needs_attention"].includes(job.status) && (
-        <Button variant="outline" size="sm" className="mt-3 w-full" onClick={onRetry}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-3 w-full"
+          onClick={job.status === "model_expired" ? onPickModel : onRetry}
+        >
           <RefreshCw />{job.status === "model_expired" ? t("wiki.retryWithNewModel") : t("wiki.retry")}
         </Button>
       )}

@@ -31,7 +31,8 @@ export function AddRepoDialog({ open, onClose, onCreated }: {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [recommended, setRecommended] = useState<string | null>(null);
   const [model, setModel] = useState<string>("");
-  const [alwaysRec, setAlwaysRec] = useState(true);
+  // 默认尊重用户手动选的模型；只有显式勾选才允许巡检自动替换为推荐模型
+  const [alwaysRec, setAlwaysRec] = useState(false);
   const [enhance, setEnhance] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,7 +154,7 @@ export function AddRepoDialog({ open, onClose, onCreated }: {
 
         <div className="space-y-2">
           <Label>{t("dialog.model")}</Label>
-          <Select value={model} onValueChange={setModel}>
+          <Select value={model} onValueChange={(v) => { setModel(v); setAlwaysRec(false); }}>
             <SelectTrigger>
               <SelectValue placeholder={models.length ? t("dialog.chooseModel") : t("dialog.loadingModels")} />
             </SelectTrigger>
