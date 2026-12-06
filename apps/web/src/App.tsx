@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import {
   CircleAlert, CircleCheck, CircleDashed, CircleMinus,
-  Cpu, Download, FolderPlus, Globe, Library, RefreshCw, Scale, Search, Wrench,
+  Cpu, Database, Download, FolderPlus, Globe, Library, Lock, RefreshCw, Scale, Search, Trash2, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -18,6 +18,7 @@ import { SearchView } from "./views/SearchView.tsx";
 import { ModelsView } from "./views/ModelsView.tsx";
 import { SetupView } from "./views/SetupView.tsx";
 import { LicensesView } from "./views/LicensesView.tsx";
+import { ReposView } from "./views/ReposView.tsx";
 import { AddRepoDialog } from "./views/AddRepoDialog.tsx";
 import { checkForUpdate, downloadAndInstall, type UpdateInfo, type DownloadProgress } from "./updater.ts";
 import { isDesktop } from "./env.ts";
@@ -29,6 +30,7 @@ export type View =
   | { kind: "wiki"; repoId: number }
   | { kind: "search" }
   | { kind: "models" }
+  | { kind: "repos" }
   | { kind: "setup" }
   | { kind: "licenses" };
 
@@ -56,6 +58,8 @@ export function App() {
   const [repos, setRepos] = useState<Repo[]>([]);
   const [view, setView] = useState<View>({ kind: "wiki", repoId: -1 });
   const [adding, setAdding] = useState(false);
+  const [deletingRepo, setDeletingRepo] = useState<Repo | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [appVersion, setAppVersion] = useState<string>("");
   useEffect(() => {
     if (!isDesktop()) return;
@@ -89,6 +93,22 @@ export function App() {
   useEffect(() => {
     void refreshRepos();
   }, [refreshRepos]);
+
+  const deleteRepo = async (repo: Repo) => {
+    if (repo.locked === 1) return;
+    setDeleteBusy(true);
+    try {
+      await api(`/api/repos/${repo.id}`, { method: "DELETE" });
+      toast.success(t("repos.deleted"), { description: repo.name });
+      setDeletingRepo(null);
+      setView((v) => (v.kind === "wiki" && v.repoId === repo.id ? { kind: "wiki", repoId: -1 } : v));
+      void refreshRepos();
+    } catch (e) {
+      toast.error(t("repos.lockFailed", { msg: (e as Error).message }));
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
 
   useEffect(() => {
     let close = () => {};
@@ -155,20 +175,31 @@ export function App() {
           )}
           <div className="space-y-1">
             {repos.map((r) => (
-              <button
-                key={r.id}
-                className={
-                  "group flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer text-left " +
-                  (view.kind === "wiki" && view.repoId === r.id
-                    ? "bg-primary/12 text-primary"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground")
-                }
-                onClick={() => setView({ kind: "wiki", repoId: r.id })}
-              >
-                <Library className="size-4 shrink-0 opacity-80" />
-                <span className="flex-1 truncate">{r.name}</span>
-                <RepoStatusBadge status={r.status} />
-              </button>
+              <div key={r.id} className="group flex items-center gap-0.5">
+                <button
+                  className={
+                    "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer text-left " +
+                    (view.kind === "wiki" && view.repoId === r.id
+                      ? "bg-primary/12 text-primary"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground")
+                  }
+                  onClick={() => setView({ kind: "wiki", repoId: r.id })}
+                >
+                  <Library className="size-4 shrink-0 opacity-80" />
+                  {r.locked === 1 && <Lock className="size-3 shrink-0 text-muted-foreground" />}
+                  <span className="flex-1 truncate">{r.name}</span>
+                  <RepoStatusBadge status={r.status} />
+                </button>
+                <button
+                  aria-label={t("repos.delete")}
+                  title={r.locked === 1 ? t("repos.deleteLocked") : t("repos.delete")}
+                  disabled={r.locked === 1}
+                  onClick={(e) => { e.stopPropagation(); setDeletingRepo(r); }}
+                  className="mr-0.5 shrink-0 rounded-md p-1.5 text-muted-foreground/60 transition-colors hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted-foreground/60"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
             ))}
           </div>
         </div>
@@ -179,6 +210,7 @@ export function App() {
           <div className="space-y-1 pb-3">
             {navBtn({ kind: "search" }, <Search className="size-4" />, t("sidebar.search"))}
             {navBtn({ kind: "models" }, <Cpu className="size-4" />, t("sidebar.models"))}
+            {navBtn({ kind: "repos" }, <Database className="size-4" />, t("sidebar.repos"))}
             {navBtn({ kind: "setup" }, <Wrench className="size-4" />, t("sidebar.setup"))}
             {navBtn({ kind: "licenses" }, <Scale className="size-4" />, t("sidebar.licenses"))}
           </div>
@@ -220,6 +252,13 @@ export function App() {
         {view.kind === "wiki" && <WikiView repoId={view.repoId} repos={repos} />}
         {view.kind === "search" && <SearchView repos={repos} />}
         {view.kind === "models" && <ModelsView />}
+        {view.kind === "repos" && (
+          <ReposView
+            repos={repos}
+            onChanged={() => void refreshRepos()}
+            onOpen={(repoId) => setView({ kind: "wiki", repoId })}
+          />
+        )}
         {view.kind === "setup" && <SetupView />}
         {view.kind === "licenses" && <LicensesView />}
       </main>
@@ -235,6 +274,22 @@ export function App() {
           }}
         />
       )}
+
+      <Dialog open={deletingRepo !== null} onOpenChange={(v) => !v && setDeletingRepo(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("repos.deleteTitle")}</DialogTitle>
+            <DialogDescription>{t("repos.deleteDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs">{deletingRepo?.name}</div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDeletingRepo(null)}>{t("common.cancel")}</Button>
+            <Button variant="destructive" disabled={deleteBusy} onClick={() => deletingRepo && void deleteRepo(deletingRepo)}>
+              <Trash2 />{t("repos.delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

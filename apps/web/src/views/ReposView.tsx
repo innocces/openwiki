@@ -1,0 +1,147 @@
+// 知识库管理：列出全部知识库，支持锁定/解锁与删除。
+import { useState } from "react";
+import { BookOpenText, Lock, LockOpen, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import { api, type Repo } from "../api.ts";
+import { RepoStatusBadge } from "../App.tsx";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "../components/ui/dialog.tsx";
+
+export function ReposView({ repos, onChanged, onOpen }: {
+  repos: Repo[];
+  onChanged: () => void;
+  onOpen: (repoId: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<Repo | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+
+  const toggleLock = async (repo: Repo) => {
+    setBusyId(repo.id);
+    try {
+      await api(`/api/repos/${repo.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ locked: !repo.locked }),
+      });
+      toast.success(repo.locked ? t("repos.unlock") : t("repos.lock"), { description: repo.name });
+      onChanged();
+    } catch (e) {
+      toast.error(t("repos.lockFailed", { msg: (e as Error).message }));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const doDelete = async () => {
+    if (!deleting) return;
+    setDeletingBusy(true);
+    try {
+      await api(`/api/repos/${deleting.id}`, { method: "DELETE" });
+      toast.success(t("repos.deleted"), { description: deleting.name });
+      setDeleting(null);
+      onChanged();
+    } catch (e) {
+      toast.error(t("repos.lockFailed", { msg: (e as Error).message }));
+    } finally {
+      setDeletingBusy(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-4xl px-10 py-8">
+      <h1 className="text-2xl font-semibold tracking-tight">{t("repos.title")}</h1>
+      <p className="mt-1 text-sm text-muted-foreground">{t("repos.subtitle")}</p>
+
+      {repos.length === 0 ? (
+        <div className="mt-10 flex flex-col items-center gap-2 rounded-xl border border-dashed py-12 text-center text-muted-foreground">
+          <BookOpenText className="size-7" />
+          <p className="text-sm">{t("repos.empty")}</p>
+        </div>
+      ) : (
+        <div className="mt-6 overflow-hidden rounded-xl border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2.5 text-left font-medium">{t("repos.name")}</th>
+                <th className="px-4 py-2.5 text-left font-medium">{t("repos.status")}</th>
+                <th className="px-4 py-2.5 text-left font-medium">{t("repos.source")}</th>
+                <th className="whitespace-nowrap px-4 py-2.5 text-left font-medium">{t("repos.created")}</th>
+                <th className="px-4 py-2.5 text-right font-medium">{t("repos.actions")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {repos.map((r) => (
+                <tr key={r.id} className="border-t transition-colors hover:bg-muted/30">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        className="truncate font-medium cursor-pointer hover:text-primary"
+                        onClick={() => onOpen(r.id)}
+                      >
+                        {r.name}
+                      </button>
+                      {r.locked === 1 && <Badge variant="warning" className="gap-1"><Lock className="size-3" />{t("repos.lockedBadge")}</Badge>}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3"><RepoStatusBadge status={r.status} /></td>
+                  <td className="max-w-[240px] px-4 py-3 font-mono text-xs text-muted-foreground">
+                    <span className="block truncate" title={r.source_type === "local" ? (r.local_path ?? "") : (r.source_url ?? "")}>
+                      {r.source_type === "local" ? (r.local_path ?? "—") : (r.source_url ?? "—")}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">{r.created_at}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex justify-end gap-1.5">
+                      <Button variant="outline" size="sm" onClick={() => onOpen(r.id)}>{t("repos.open")}</Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busyId === r.id}
+                        onClick={() => void toggleLock(r)}
+                      >
+                        {r.locked === 1 ? <LockOpen /> : <Lock />}
+                        {r.locked === 1 ? t("repos.unlock") : t("repos.lock")}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={r.locked === 1}
+                        title={r.locked === 1 ? t("repos.deleteLocked") : t("repos.delete")}
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => setDeleting(r)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Dialog open={deleting !== null} onOpenChange={(v) => !v && setDeleting(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("repos.deleteTitle")}</DialogTitle>
+            <DialogDescription>{t("repos.deleteDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="rounded-md border bg-muted/40 px-3 py-2 font-mono text-xs">{deleting?.name}</div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDeleting(null)}>{t("common.cancel")}</Button>
+            <Button variant="destructive" disabled={deletingBusy} onClick={() => void doDelete()}>
+              <Trash2 />{t("repos.delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

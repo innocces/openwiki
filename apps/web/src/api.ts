@@ -85,6 +85,8 @@ export interface Repo {
   source_url: string | null;
   local_path: string | null;
   status: string;
+  /** 1=锁定：禁止删除与重新生成 */
+  locked: number;
   created_at: string;
 }
 

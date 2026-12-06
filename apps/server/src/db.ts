@@ -19,6 +19,9 @@ export function initDb(config: Config): DatabaseSync {
   try {
     _db.exec("ALTER TABLE job ADD COLUMN enhance INTEGER NOT NULL DEFAULT 0");
   } catch { /* 列已存在 */ }
+  try {
+    _db.exec("ALTER TABLE repo ADD COLUMN locked INTEGER NOT NULL DEFAULT 0");
+  } catch { /* 列已存在 */ }
   return _db;
 }
 
@@ -39,6 +42,7 @@ CREATE TABLE IF NOT EXISTS repo (
   source_url TEXT,
   local_path TEXT,
   status TEXT NOT NULL DEFAULT 'new',        -- new|ingested|generating|ready|error
+  locked INTEGER NOT NULL DEFAULT 0,         -- 1=锁定：禁止删除与重新生成
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS job (

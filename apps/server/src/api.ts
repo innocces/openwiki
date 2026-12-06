@@ -126,8 +126,23 @@ export async function handle(req: Request): Promise<Response> {
       const jobs = db().prepare("SELECT * FROM job WHERE repo_id=? ORDER BY id DESC").all(Number(repoMatch[1]));
       return json({ repo, pages, jobs });
     }
+    if (repoMatch && method === "PATCH") {
+      const id = Number(repoMatch[1]);
+      const body = await req.json().catch(() => ({})) as { locked?: boolean; name?: string };
+      const sets: string[] = [];
+      const vals: (string | number)[] = [];
+      if (typeof body.locked === "boolean") { sets.push("locked=?"); vals.push(body.locked ? 1 : 0); }
+      if (typeof body.name === "string" && body.name.trim()) { sets.push("name=?"); vals.push(body.name.trim()); }
+      if (!sets.length) return json({ error: "无可更新字段" }, 400);
+      vals.push(id);
+      db().prepare(`UPDATE repo SET ${sets.join(",")} WHERE id=?`).run(...vals);
+      publish({ type: "repo:update", repoId: id, status: "updated" });
+      return json({ ok: true });
+    }
     if (repoMatch && method === "DELETE") {
       const id = Number(repoMatch[1]);
+      const row = db().prepare("SELECT locked FROM repo WHERE id=?").get(id) as { locked: number } | undefined;
+      if (row?.locked) return json({ error: "知识库已锁定，请先解锁后再删除" }, 409);
       // 先清关联数据（外键约束），再删仓库
       db().prepare(
         "DELETE FROM job_step WHERE job_id IN (SELECT id FROM job WHERE repo_id=?)",
@@ -187,6 +202,11 @@ export async function handle(req: Request): Promise<Response> {
         return json({ job, steps });
       }
       if (path.endsWith("/retry") && method === "POST") {
+        const j = db().prepare("SELECT repo_id FROM job WHERE id=?").get(jobId) as { repo_id: number } | undefined;
+        const locked = j
+          ? (db().prepare("SELECT locked FROM repo WHERE id=?").get(j.repo_id) as { locked: number } | undefined)
+          : undefined;
+        if (locked?.locked) return json({ error: "知识库已锁定，请先解锁后再重新生成" }, 409);
         const body = await req.json().catch(() => ({})) as { model?: string };
         if (body.model) touch("job", jobId, { model: body.model });
         const steps = db().prepare("SELECT id, status FROM job_step WHERE job_id=? AND kind='page'").all(jobId) as { id: number; status: string }[];
