@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { Markdown } from "../components/Markdown.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 
 interface Licenses {
@@ -87,7 +88,9 @@ export function LicensesView() {
       {d.thirdParty && (
         <section className="mt-5 rounded-xl border bg-card px-5 py-4">
           <h2 className="mb-3 text-sm font-medium">{t("licenses.thirdParty")}</h2>
-          <pre className="max-h-[420px] overflow-auto font-mono text-[11px] leading-relaxed text-muted-foreground">{d.thirdParty}</pre>
+          <div className="max-h-[420px] overflow-auto text-xs">
+            <Markdown text={d.thirdParty} />
+          </div>
         </section>
       )}
     </div>

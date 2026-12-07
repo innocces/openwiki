@@ -12,6 +12,23 @@ import {
 
 interface Hit { path: string; content: string; score: number }
 
+/** 把查询词在文本中高亮显示（大小写不敏感，多词）。 */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const terms = query.trim().split(/\s+/).filter(Boolean)
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!terms.length) return <>{text}</>;
+  const re = new RegExp(`(${terms.join("|")})`, "gi");
+  return (
+    <>
+      {text.split(re).map((part, i) =>
+        terms.some((t) => new RegExp(`^${t}$`, "i").test(part))
+          ? <mark key={i} className="rounded-sm bg-primary/25 px-0.5 text-foreground">{part}</mark>
+          : part,
+      )}
+    </>
+  );
+}
+
 export function SearchView({ repos }: { repos: Repo[] }) {
   const { t } = useTranslation();
   const [repoId, setRepoId] = useState<number>(repos[0]?.id ?? -1);
@@ -85,10 +102,12 @@ export function SearchView({ repos }: { repos: Repo[] }) {
           {hits.map((h, i) => (
             <div key={i} className="rounded-xl border bg-card transition-colors hover:border-ring/50">
               <div className="flex items-center gap-2 border-b px-4 py-2">
-                <code className="font-mono text-xs text-primary">{h.path}</code>
+                <code className="font-mono text-xs text-primary"><Highlight text={h.path} query={q} /></code>
                 <Badge variant="outline" className="ml-auto font-mono">{h.score.toFixed(2)}</Badge>
               </div>
-              <pre className="overflow-x-auto px-4 py-3 font-mono text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap">{h.content.slice(0, 400)}</pre>
+              <pre className="overflow-x-auto px-4 py-3 font-mono text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap">
+                <Highlight text={h.content.slice(0, 400)} query={q} />
+              </pre>
             </div>
           ))}
         </div>

@@ -15,16 +15,56 @@ function sanitizeMermaid(src: string): string {
   ).join("\n");
 }
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Download, Maximize2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { marked } from "marked";
 import { createRoot, type Root } from "react-dom/client";
 import { CodeBlock } from "./CodeBlock.tsx";
+import { Button } from "./ui/button.tsx";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog.tsx";
 
 marked.setOptions({ gfm: true, async: false });
 
 export function Markdown({ text }: { text: string }) {
+  const { t } = useTranslation();
   const bodyRef = useRef<HTMLDivElement>(null);
   const rootsRef = useRef<{ el: Element; root: Root }[]>([]);
+  const [zoom, setZoom] = useState<{ svg: string; src: string } | null>(null);
+
+  const saveBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const downloadSvg = () => {
+    if (zoom) saveBlob(new Blob([zoom.svg], { type: "image/svg+xml;charset=utf-8" }), "openwiki-diagram.svg");
+  };
+
+  const downloadPng = () => {
+    if (!zoom) return;
+    const url = URL.createObjectURL(new Blob([zoom.svg], { type: "image/svg+xml;charset=utf-8" }));
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const scale = 2;
+      canvas.width = (img.width || 800) * scale;
+      canvas.height = (img.height || 600) * scale;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0);
+        canvas.toBlob((blob) => { if (blob) saveBlob(blob, "openwiki-diagram.png"); });
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  };
 
   useEffect(() => {
     const body = bodyRef.current;
@@ -81,6 +121,9 @@ export function Markdown({ text }: { text: string }) {
                 svgEl.style.maxWidth = "100%";
                 svgEl.style.height = "auto";
               }
+              node.classList.add("cursor-pointer");
+              node.title = t("wiki.mermaidHint");
+              node.onclick = () => setZoom({ svg, src: candidate });
               rendered = true;
               break;
             } catch { /* 原图失败 → 用容错后的源码再试一次 */ }
@@ -110,5 +153,29 @@ export function Markdown({ text }: { text: string }) {
     };
   }, [text]);
 
-  return <div ref={bodyRef} className="wiki-prose" />;
+  return (
+    <>
+      <div ref={bodyRef} className="wiki-prose" />
+      <Dialog open={zoom !== null} onOpenChange={(v) => !v && setZoom(null)}>
+        <DialogContent className="max-w-5xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Maximize2 className="size-4" />{t("wiki.mermaidZoomTitle")}</DialogTitle>
+            <DialogDescription>{t("wiki.mermaidZoomDesc")}</DialogDescription>
+          </DialogHeader>
+          <div
+            className="max-h-[55vh] overflow-auto rounded-lg border bg-card p-4"
+            dangerouslySetInnerHTML={{ __html: zoom?.svg ?? "" }}
+          />
+          <details className="mt-3">
+            <summary className="cursor-pointer text-xs text-muted-foreground">{t("wiki.mermaidSource")}</summary>
+            <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono text-[11px]">{zoom?.src}</pre>
+          </details>
+          <DialogFooter>
+            <Button variant="outline" onClick={downloadSvg}><Download />{t("wiki.downloadSvg")}</Button>
+            <Button variant="outline" onClick={downloadPng}><Download />{t("wiki.downloadPng")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }
