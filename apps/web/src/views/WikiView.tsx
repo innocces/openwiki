@@ -110,16 +110,17 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
     prevJobStatus.current = status;
   }, [job?.status]);
 
+  // 始终轮询：否则任务从完成态重新进入活动态（重试）时，UI 永远发现不了状态变化
   useEffect(() => {
-    const active = job && ["running", "queued", "waiting_quota"].includes(job.status);
-    if (!active) return;
+    if (!job) return;
+    const active = ["running", "queued", "waiting_quota"].includes(job.status);
     const t = setInterval(() => {
       void loadDetail();
       setTick((x) => x + 1);
-    }, 2000);
+    }, active ? 2000 : 5000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job?.status, job?.id, tick === -1]);
+  }, [job?.status, job?.id]);
 
   const progress = useMemo(() => {
     if (!job) return { pct: 0, current: "", done: 0, total: 0, tokens: EMPTY_TOKENS };
