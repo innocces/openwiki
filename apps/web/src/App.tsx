@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import {
   CircleAlert, CircleCheck, CircleDashed, CircleMinus,
-  Cpu, Database, Download, FolderPlus, Globe, Library, Lock, RefreshCw, Scale, Search, Trash2, Wrench,
+  Cpu, Database, Download, FolderPlus, Globe, Library, Lock, Palette, RefreshCw, Scale, Search, Trash2, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -22,6 +22,9 @@ import { ReposView } from "./views/ReposView.tsx";
 import { AddRepoDialog } from "./views/AddRepoDialog.tsx";
 import { checkForUpdate, downloadAndInstall, type UpdateInfo, type DownloadProgress } from "./updater.ts";
 import { isDesktop } from "./env.ts";
+import {
+  ACCENTS, currentAccent, currentMode, setAccent, setMode, type AccentKey, type ThemeMode,
+} from "./theme.ts";
 import { getVersion } from "@tauri-apps/api/app";
 
 declare const __BUILD_DATE__: string;
@@ -60,6 +63,9 @@ export function App() {
   const [adding, setAdding] = useState(false);
   const [deletingRepo, setDeletingRepo] = useState<Repo | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(currentMode());
+  const [accent, setAccentState] = useState<AccentKey>(currentAccent());
   const [appVersion, setAppVersion] = useState<string>("");
   useEffect(() => {
     if (!isDesktop()) return;
@@ -238,6 +244,13 @@ export function App() {
           <Button
             variant="outline"
             className="w-full mb-2 justify-center"
+            onClick={() => setThemeOpen(true)}
+          >
+            <Palette />{t("theme.title")}
+          </Button>
+          <Button
+            variant="outline"
+            className="w-full mb-2 justify-center"
             disabled={updateState.phase === "checking" || updateState.phase === "downloading"}
             onClick={() => void checkUpdate(false)}
           >
@@ -295,6 +308,51 @@ export function App() {
               <Trash2 />{t("repos.delete")}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={themeOpen} onOpenChange={setThemeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><Palette className="size-4" />{t("theme.title")}</DialogTitle>
+            <DialogDescription>{t("theme.desc")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <div className="mb-2 text-xs font-medium text-muted-foreground">{t("theme.mode")}</div>
+              <div className="grid grid-cols-3 gap-2">
+                {(["dark", "light", "system"] as ThemeMode[]).map((m) => (
+                  <Button
+                    key={m}
+                    variant={themeMode === m ? "default" : "outline"}
+                    onClick={() => { setMode(m); setThemeMode(m); }}
+                  >
+                    {t(`theme.${m}`)}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div className="mb-2 text-xs font-medium text-muted-foreground">{t("theme.accent")}</div>
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(ACCENTS) as AccentKey[]).map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    title={ACCENTS[a].label}
+                    aria-label={ACCENTS[a].label}
+                    onClick={() => { setAccent(a); setAccentState(a); }}
+                    className={
+                      "size-9 cursor-pointer rounded-full border-2 border-background shadow-sm transition-transform hover:scale-110"
+                      + (accent === a ? " ring-2 ring-foreground ring-offset-2 ring-offset-background" : "")
+                    }
+                    style={{ background: ACCENTS[a].primary }}
+                  />
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground">{t("theme.hint")}</p>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

@@ -38,6 +38,36 @@
   --sidebar-accent-foreground: oklch(0.95 0.006 250);
   --sidebar-border: oklch(0.27 0.011 250);
   --sidebar-ring: oklch(0.62 0.14 295);
+  --code-bg: oklch(0.16 0.006 250);
+  --code-header-bg: oklch(0.19 0.007 250);
+  --code-line-no: oklch(0.42 0.01 250);
+}
+
+/* 亮色主题：由主题模块切换 .light 类生效 */
+:root.light {
+  color-scheme: light;
+  --background: oklch(0.98 0.004 250);
+  --foreground: oklch(0.2 0.02 250);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 250);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.02 250);
+  --secondary: oklch(0.95 0.006 250);
+  --secondary-foreground: oklch(0.25 0.01 250);
+  --muted: oklch(0.95 0.006 250);
+  --muted-foreground: oklch(0.45 0.02 250);
+  --accent: oklch(0.94 0.008 250);
+  --accent-foreground: oklch(0.2 0.02 250);
+  --border: oklch(0.88 0.008 250);
+  --input: oklch(0.9 0.008 250);
+  --sidebar: oklch(0.97 0.005 250);
+  --sidebar-foreground: oklch(0.2 0.02 250);
+  --sidebar-accent: oklch(0.94 0.008 250);
+  --sidebar-accent-foreground: oklch(0.2 0.02 250);
+  --sidebar-border: oklch(0.88 0.008 250);
+  --code-bg: oklch(0.98 0.004 250);
+  --code-header-bg: oklch(0.94 0.006 250);
+  --code-line-no: oklch(0.6 0.01 250);
 }
 
 @theme inline {
@@ -139,12 +169,12 @@
 .wiki-prose img { max-width: 100%; border-radius: 0.5rem; }
 
 /* ---------- shiki 代码块（编辑器风） ---------- */
-.code-block { position: relative; margin: 1.2rem 0; overflow: hidden; border-radius: 0.75rem; border: 1px solid var(--border); background: oklch(0.16 0.006 250); }
+.code-block { position: relative; margin: 1.2rem 0; overflow: hidden; border-radius: 0.75rem; border: 1px solid var(--border); background: var(--code-bg); }
 .code-block-header {
   display: flex; align-items: center; gap: 0.5rem;
   padding: 0.45rem 0.75rem;
   border-bottom: 1px solid var(--border);
-  background: oklch(0.19 0.007 250);
+  background: var(--code-header-bg);
   font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground);
 }
 .code-block pre {
@@ -159,7 +189,7 @@
   display: inline-block;
   width: 2.6rem; margin-right: 1rem;
   text-align: right;
-  color: oklch(0.42 0.01 250);
+  color: var(--code-line-no);
   user-select: none;
 }
 .code-block pre { background: transparent !important; }

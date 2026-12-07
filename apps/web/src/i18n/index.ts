@@ -8,6 +8,16 @@ export const LANG_KEY = "openwiki-lang";
 
 const zhCN = {
   common: { cancel: "取消", close: "关闭", retry: "重试", loading: "加载中…" },
+  theme: {
+    title: "外观主题",
+    desc: "选择明暗模式与强调色，设置保存在本地。",
+    mode: "显示模式",
+    dark: "深色",
+    light: "浅色",
+    system: "跟随系统",
+    accent: "强调色",
+    hint: "主题同时作用于界面与 Wiki 正文、代码块。",
+  },
   update: {
     check: "检查更新",
     checking: "检查中…",
@@ -210,6 +220,16 @@ const zhCN = {
 
 const en = {
   common: { cancel: "Cancel", close: "Close", retry: "Retry", loading: "Loading…" },
+  theme: {
+    title: "Appearance",
+    desc: "Choose a light/dark mode and accent color. Saved locally.",
+    mode: "Mode",
+    dark: "Dark",
+    light: "Light",
+    system: "System",
+    accent: "Accent color",
+    hint: "The theme also applies to wiki content and code blocks.",
+  },
   update: {
     check: "Check for updates",
     checking: "Checking…",
