@@ -1,5 +1,5 @@
 // Wiki 阅读器：目录树 + Markdown 渲染（shiki 代码高亮）+ 生成进度时间线（额度倒计时）。
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
   Coins, RefreshCw, Sparkles,
@@ -49,7 +49,9 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
     if (d.jobs.length) {
       const j = await api<{ steps: Step[] }>(`/api/jobs/${d.jobs[0].id}`);
       setSteps(j.steps);
-      if (!activePage && d.pages.some((p) => p.status === "done")) {
+      const jobActive = ["running", "queued", "waiting_quota"].includes(d.jobs[0].status);
+      // 生成中不要自动跳进已完成页面，否则右侧进度视图会被挤掉
+      if (!activePage && !jobActive && d.pages.some((p) => p.status === "done")) {
         const first = d.pages.find((p) => p.status === "done");
         if (first) setActivePage(first.page_key);
       }
@@ -97,6 +99,16 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
     void loadDetail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoId]);
+
+  // 任务从结束态重新进入活动态（重试/重新生成）时，回到进度视图而不是停在旧页面
+  const prevJobStatus = useRef<string | null>(null);
+  useEffect(() => {
+    const status = job?.status ?? null;
+    const isActive = !!status && ["running", "queued", "waiting_quota"].includes(status);
+    const wasActive = !!prevJobStatus.current && ["running", "queued", "waiting_quota"].includes(prevJobStatus.current);
+    if (isActive && !wasActive) setActivePage(null);
+    prevJobStatus.current = status;
+  }, [job?.status]);
 
   useEffect(() => {
     const active = job && ["running", "queued", "waiting_quota"].includes(job.status);

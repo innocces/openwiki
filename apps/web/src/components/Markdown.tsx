@@ -1,5 +1,20 @@
 // Markdown 渲染：marked → HTML，fenced code 升级为 CodeBlock（shiki 全语言），
 // mermaid 代码块渲染为图。React root 管理代码块组件，重渲染时清理。
+
+/** 给 LLM 生成的 mermaid 做容错：未加引号且含特殊字符的节点标签补上双引号。 */
+function sanitizeMermaid(src: string): string {
+  return src.split("\n").map((line) =>
+    line.replace(/([A-Za-z_][\w-]*)\[([^\[\]]+)\]/g, (whole, id: string, label: string) => {
+      const l = label.trim();
+      // 已经带引号的保持不动
+      if ((l.startsWith('"') && l.endsWith('"')) || (l.startsWith("'") && l.endsWith("'"))) return whole;
+      // 仅包含中文/字母数字/空格/+- 的标签是安全的，其它（* @ / . × : 等）加引号
+      if (/^[A-Za-z0-9_\u4e00-\u9fa5\s+-]+$/.test(l)) return whole;
+      return `${id}["${l.replace(/"/g, "'")}"]`;
+    })
+  ).join("\n");
+}
+
 import { useEffect, useRef } from "react";
 import { marked } from "marked";
 import { createRoot, type Root } from "react-dom/client";
@@ -56,16 +71,26 @@ export function Markdown({ text }: { text: string }) {
         mermaid.initialize({ startOnLoad: false, theme: "dark", securityLevel: "strict" });
         for (const node of mermaidNodes) {
           const src = node.getAttribute("data-mermaid") ?? "";
-          try {
-            const { svg } = await mermaid.render(`mmd-${Math.random().toString(36).slice(2)}`, src);
-            node.innerHTML = svg;
-            const svgEl = node.querySelector("svg");
-            if (svgEl) {
-              svgEl.style.maxWidth = "100%";
-              svgEl.style.height = "auto";
-            }
-          } catch {
-            node.textContent = "mermaid 图渲染失败";
+          let rendered = false;
+          for (const candidate of [src, sanitizeMermaid(src)]) {
+            try {
+              const { svg } = await mermaid.render(`mmd-${Math.random().toString(36).slice(2)}`, candidate);
+              node.innerHTML = svg;
+              const svgEl = node.querySelector("svg");
+              if (svgEl) {
+                svgEl.style.maxWidth = "100%";
+                svgEl.style.height = "auto";
+              }
+              rendered = true;
+              break;
+            } catch { /* 原图失败 → 用容错后的源码再试一次 */ }
+          }
+          if (!rendered) {
+            // 保留原始内容，至少让用户看到图的定义
+            const pre = document.createElement("pre");
+            pre.className = "w-full overflow-x-auto whitespace-pre-wrap font-mono text-xs";
+            pre.textContent = src;
+            node.replaceChildren(pre);
           }
         }
       })();
