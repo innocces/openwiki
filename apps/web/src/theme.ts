@@ -21,6 +21,13 @@ export const ACCENTS: Record<AccentKey, Accent> = {
 const MODE_KEY = "openwiki-theme-mode";
 const ACCENT_KEY = "openwiki-theme-accent";
 
+const listeners = new Set<() => void>();
+/** 订阅主题变化（用于让 Markdown / Mermaid 等重绘） */
+export function subscribeTheme(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 export function currentMode(): ThemeMode {
   const v = localStorage.getItem(MODE_KEY);
   return v === "light" || v === "system" ? v : "dark";
@@ -56,6 +63,7 @@ export function applyTheme() {
   for (const key of ["--primary-foreground", "--sidebar-primary-foreground"]) {
     root.style.setProperty(key, accent.foreground);
   }
+  listeners.forEach((fn) => fn());
 }
 
 // 系统主题变化时，若处于「跟随系统」模式则同步刷新

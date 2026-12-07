@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { marked } from "marked";
 import { createRoot, type Root } from "react-dom/client";
 import { CodeBlock } from "./CodeBlock.tsx";
+import { subscribeTheme } from "../theme.ts";
 import { Button } from "./ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog.tsx";
 
@@ -31,6 +32,9 @@ export function Markdown({ text }: { text: string }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const rootsRef = useRef<{ el: Element; root: Root }[]>([]);
   const [zoom, setZoom] = useState<{ svg: string; src: string } | null>(null);
+  const [themeTick, setThemeTick] = useState(0);
+
+  useEffect(() => subscribeTheme(() => setThemeTick((x) => x + 1)), []);
 
   const saveBlob = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
@@ -108,7 +112,8 @@ export function Markdown({ text }: { text: string }) {
     if (mermaidNodes.length) {
       void (async () => {
         const mermaid = (await import("mermaid")).default;
-        mermaid.initialize({ startOnLoad: false, theme: "dark", securityLevel: "strict" });
+        const light = document.documentElement.classList.contains("light");
+        mermaid.initialize({ startOnLoad: false, theme: light ? "light" : "dark", securityLevel: "strict" });
         for (const node of mermaidNodes) {
           const src = node.getAttribute("data-mermaid") ?? "";
           let rendered = false;
@@ -151,7 +156,7 @@ export function Markdown({ text }: { text: string }) {
       for (const { root } of rootsRef.current) root.unmount();
       rootsRef.current = [];
     };
-  }, [text]);
+  }, [text, themeTick]);
 
   return (
     <>
