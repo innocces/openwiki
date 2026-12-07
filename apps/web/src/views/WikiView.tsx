@@ -33,6 +33,7 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
   const [activePage, setActivePage] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
   const [tick, setTick] = useState(0);
+  const initialPagePicked = useRef(false);
   const [retryJob, setRetryJob] = useState<Job | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [recommended, setRecommended] = useState<string | null>(null);
@@ -50,10 +51,13 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
       const j = await api<{ steps: Step[] }>(`/api/jobs/${d.jobs[0].id}`);
       setSteps(j.steps);
       const jobActive = ["running", "queued", "waiting_quota"].includes(d.jobs[0].status);
-      // 生成中不要自动跳进已完成页面，否则右侧进度视图会被挤掉
-      if (!activePage && !jobActive && d.pages.some((p) => p.status === "done")) {
+      // 只在首次加载时选中第一页；轮询不再改动 activePage，避免意外跳回默认页面
+      if (!initialPagePicked.current && !jobActive && d.pages.some((p) => p.status === "done")) {
         const first = d.pages.find((p) => p.status === "done");
-        if (first) setActivePage(first.page_key);
+        if (first) {
+          setActivePage(first.page_key);
+          initialPagePicked.current = true;
+        }
       }
     }
   };
@@ -95,6 +99,7 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
 
   useEffect(() => {
     setActivePage(null);
+    initialPagePicked.current = false;
     setSteps([]);
     void loadDetail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
