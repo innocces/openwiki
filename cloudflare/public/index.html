@@ -85,12 +85,38 @@ h1 em { font-style: normal; color: var(--accent); }
 .legal { border-top: 1px solid var(--line); padding-top: 24px; color: var(--low); font-size: 12.5px; line-height: 1.8; }
 .skeleton { color: var(--low); font-size: 14px; }
 .err { color: oklch(0.65 0.16 25); font-size: 13px; }
-.demo { margin: 0 auto 56px; max-width: 760px; }
-.demo video {
-  width: 100%; border-radius: 14px; border: 1px solid var(--line-strong);
-  display: block; background: var(--surface);
+.showcase { margin: 0 auto 56px; max-width: 900px; }
+.showcase-heading { text-align: center; margin-bottom: 14px; }
+.showcase-heading h2 { font-size: 19px; margin: 0 0 5px; letter-spacing: -0.01em; }
+.showcase-heading p { color: var(--low); font-size: 12.5px; margin: 0; }
+.showcase-stage {
+  position: relative; height: 440px; perspective: 1400px;
+  perspective-origin: 50% 42%; overflow: hidden;
 }
-.demo-caption { text-align: center; color: var(--low); font-size: 12.5px; margin-top: 10px; }
+.showcase-card {
+  position: absolute; inset: 0; margin: auto;
+  width: min(740px, 86%); height: 408px;
+  border-radius: 14px; border: 1px solid var(--line-strong);
+  background: var(--surface); overflow: hidden;
+  transform-origin: center center; backface-visibility: hidden;
+  transition: transform .85s cubic-bezier(.2,.7,.2,1), opacity .85s, filter .85s;
+  box-shadow: 0 18px 50px rgb(0 0 0 / .35);
+}
+.showcase-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.showcase-controls { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 16px; }
+.showcase-nav {
+  width: 34px; height: 34px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--mid);
+  font-size: 18px; line-height: 1; cursor: pointer; font-family: inherit;
+  transition: border-color 150ms, color 150ms;
+}
+.showcase-nav:hover { border-color: var(--accent-line); color: var(--accent); }
+.showcase-dots { display: flex; gap: 7px; }
+.showcase-dot {
+  width: 7px; height: 7px; border-radius: 999px; border: 0; padding: 0;
+  background: var(--line-strong); cursor: pointer; transition: background 200ms, width 200ms;
+}
+.showcase-dot.active { background: var(--accent); width: 20px; }
 .badge-mcp {
   display: inline-flex; align-items: center; gap: 6px;
   border: 1px solid var(--accent-line); background: var(--accent-dim);
@@ -136,11 +162,25 @@ h1 em { font-style: normal; color: var(--accent); }
   </div>
   <div class="meta" id="meta">…</div>
 
-  <div class="demo">
-    <video controls loop muted playsinline preload="metadata" poster="">
-      <source src="demo/demo.webm" type="video/webm" />
-    </video>
-    <div class="demo-caption" data-i18n="demoCaption">60 秒演示：引入仓库 → 生成 → 阅读（代码高亮）→ 检索</div>
+  <div class="showcase">
+    <div class="showcase-heading">
+      <h2 data-i18n="showcaseTitle">界面预览</h2>
+      <p data-i18n="showcaseDesc">3D 轮播 · 自动播放 · 可点击切换</p>
+    </div>
+    <div class="showcase-stage" id="showcase-stage">
+      <div class="showcase-card"><img src="/screenshots/wiki-reader.png" alt="Wiki reader" /></div>
+      <div class="showcase-card"><img src="/screenshots/add-repo.png" alt="Add repository" /></div>
+      <div class="showcase-card"><img src="/screenshots/search.png" alt="Search" /></div>
+      <div class="showcase-card"><img src="/screenshots/models.png" alt="Models" /></div>
+      <div class="showcase-card"><img src="/screenshots/setup.png" alt="Environment" /></div>
+      <div class="showcase-card"><img src="/screenshots/licenses.png" alt="Legal" /></div>
+      <div class="showcase-card"><img src="/screenshots/repos.png" alt="Knowledge bases" /></div>
+    </div>
+    <div class="showcase-controls">
+      <button class="showcase-nav" id="showcase-prev" aria-label="Previous">‹</button>
+      <div class="showcase-dots" id="showcase-dots"></div>
+      <button class="showcase-nav" id="showcase-next" aria-label="Next">›</button>
+    </div>
   </div>
 
   <div class="features">
@@ -175,7 +215,8 @@ const I18N = {
       "darwin-arm64": 'macOS (Apple Silicon)', "darwin-x64": 'macOS (Intel)',
       "win-x64": 'Windows', "linux-deb": 'Linux (deb)', "linux-rpm": 'Linux (rpm)', "linux-appimage": 'Linux (AppImage)',
     },
-    demoCaption: '60 秒演示：引入仓库 → 生成 → 阅读（代码高亮）→ 检索',
+    showcaseTitle: '界面预览',
+    showcaseDesc: '3D 轮播 · 自动播放 · 可点击切换',
     mcpDoc: '接入文档',
     installHint: '需先启动 OpenWiki 桌面应用（本地服务 127.0.0.1:41888）',
     nextLang: 'English',
@@ -198,7 +239,8 @@ const I18N = {
       "darwin-arm64": 'macOS (Apple Silicon)', "darwin-x64": 'macOS (Intel)',
       "win-x64": 'Windows', "linux-deb": 'Linux (deb)', "linux-rpm": 'Linux (rpm)', "linux-appimage": 'Linux (AppImage)',
     },
-    demoCaption: '60-second demo: add a repo → generate → read (syntax highlight) → search',
+    showcaseTitle: 'App preview',
+    showcaseDesc: '3D carousel · autoplay · click to switch',
     mcpDoc: 'Guide',
     installHint: 'Start the OpenWiki desktop app first (local server at 127.0.0.1:41888)',
     nextLang: '中文',
@@ -325,6 +367,52 @@ loadRelease();
   // 初始语言
   document.getElementById("your-platform").textContent = I18N[lang].detecting;
   applyLang();
+</script>
+<script>
+  // 3D 界面轮播：自动播放，悬停暂停，可点击卡片/箭头/圆点切换
+  (function setupShowcase() {
+    const stage = document.getElementById("showcase-stage");
+    if (!stage) return;
+    const cards = Array.from(stage.querySelectorAll(".showcase-card"));
+    const dots = document.getElementById("showcase-dots");
+    let active = 0;
+    let timer = null;
+
+    cards.forEach((_, i) => {
+      const dot = document.createElement("button");
+      dot.className = "showcase-dot";
+      dot.setAttribute("aria-label", "Slide " + (i + 1));
+      dot.onclick = () => { go(i); restart(); };
+      dots.appendChild(dot);
+    });
+
+    function render() {
+      const n = cards.length;
+      cards.forEach((card, i) => {
+        let d = i - active;
+        if (d > n / 2) d -= n;
+        if (d < -n / 2) d += n;
+        const dist = Math.abs(d);
+        card.style.transform = "rotateY(" + (d * 48) + "deg) translateZ(" + (-dist * 300) + "px)";
+        card.style.opacity = dist === 0 ? "1" : String(Math.max(0.1, 0.6 - dist * 0.2));
+        card.style.filter = dist === 0 ? "none" : "brightness(" + Math.max(0.35, 0.8 - dist * 0.15) + ")";
+        card.style.zIndex = String(n - dist);
+        card.style.pointerEvents = dist === 0 ? "auto" : "none";
+      });
+      Array.from(dots.children).forEach((dot, i) => dot.classList.toggle("active", i === active));
+    }
+    function go(i) { active = (i + cards.length) % cards.length; render(); }
+    function restart() { if (timer) clearInterval(timer); timer = setInterval(() => go(active + 1), 3200); }
+
+    document.getElementById("showcase-prev").onclick = () => { go(active - 1); restart(); };
+    document.getElementById("showcase-next").onclick = () => { go(active + 1); restart(); };
+    cards.forEach((card, i) => { card.onclick = () => { if (i !== active) { go(i); restart(); } }; });
+    stage.addEventListener("mouseenter", () => { if (timer) clearInterval(timer); });
+    stage.addEventListener("mouseleave", restart);
+
+    render();
+    restart();
+  })();
 </script>
 </body>
 </html>
