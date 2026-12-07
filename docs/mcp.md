@@ -55,6 +55,12 @@ http://127.0.0.1:<PORT>/mcp
 | `openwiki_read_page` | `repo`, `page_key` | 读取 wiki 页面 Markdown / read a wiki page |
 | `openwiki_ask` | `repo`, `question` | 基于检索上下文问答 / Q&A over the wiki |
 | `openwiki_job_status` | `repo` | 查询生成任务进度 / generation job status |
+| `openwiki_list_files` | `repo`, `path`（可选） | 列出仓库内目录或文件（路径沙箱）/ list files in the repo |
+| `openwiki_read_file` | `repo`, `path`, `head`/`tail`（可选） | 读取仓库源码文件 / read a source file |
+| `openwiki_search_files` | `repo`, `pattern` | 按文件名搜索（正则，不区分大小写）/ search file names |
+| `openwiki_file_info` | `repo`, `path` | 文件/目录元数据 / file metadata |
+
+文件工具仅访问**已引入仓库的本地目录**，自动拦截 `..` 与 symlink 路径逃逸；远程 URL 仓库没有本地路径时返回错误。无需额外安装 filesystem MCP server 或 Node。/ File tools are sandboxed to the imported repository's local directory; path traversal and symlink escapes are rejected. Remote-URL repositories have no local path and return an error. No extra filesystem MCP server or Node.js required.
 
 `repo` 接受仓库数字 id 或名称 / `repo` accepts the numeric id or the name.
 

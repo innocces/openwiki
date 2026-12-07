@@ -6,6 +6,21 @@ English · [简体中文](mcp.md)
 2. Point your MCP client at `http://127.0.0.1:<PORT>/mcp` (Streamable HTTP, stateless).
 3. Call `openwiki_list_wikis` to discover repos, then `openwiki_search` / `openwiki_read_page` / `openwiki_ask`.
 
+## File tools (built in)
+
+No extra filesystem MCP server or Node.js is needed — these tools are part of OpenWiki's own MCP server:
+
+| Tool | Arguments | Description |
+|---|---|---|
+| `openwiki_list_files` | `repo`, `path` (optional) | List a directory or files inside the repo |
+| `openwiki_read_file` | `repo`, `path`, `head` / `tail` (optional) | Read a UTF-8 source file (capped at 200 KB) |
+| `openwiki_search_files` | `repo`, `pattern` | Search file names with a case-insensitive regex |
+| `openwiki_file_info` | `repo`, `path` | File / directory metadata |
+
+All paths are sandboxed to the imported repository's local directory; `..` traversal and symlink escapes are rejected. Remote-URL repositories have no local path and return an error.
+
+See [简体中文](mcp.md) for the full tool table, protocol examples and prompts.
+
 ## One-click install
 
 > **About `mcp://`**: the MCP spec defines transports (stdio / Streamable HTTP), not a `mcp://` URL scheme. One-click install is client-specific: `cursor://` for Cursor and `vscode:mcp/install` for VS Code. Both buttons are on the download page.
