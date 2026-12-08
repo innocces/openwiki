@@ -27,11 +27,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 marked.setOptions({ gfm: true, async: false });
 
+type ZoomState =
+  | { kind: "svg"; svg: string; src: string }
+  | { kind: "img"; url: string; alt: string };
+
 export function Markdown({ text }: { text: string }) {
   const { t } = useTranslation();
   const bodyRef = useRef<HTMLDivElement>(null);
   const rootsRef = useRef<{ el: Element; root: Root }[]>([]);
-  const [zoom, setZoom] = useState<{ svg: string; src: string } | null>(null);
+  const [zoom, setZoom] = useState<ZoomState | null>(null);
   const [themeTick, setThemeTick] = useState(0);
 
   useEffect(() => subscribeTheme(() => setThemeTick((x) => x + 1)), []);
@@ -46,11 +50,11 @@ export function Markdown({ text }: { text: string }) {
   };
 
   const downloadSvg = () => {
-    if (zoom) saveBlob(new Blob([zoom.svg], { type: "image/svg+xml;charset=utf-8" }), "openwiki-diagram.svg");
+    if (zoom?.kind === "svg") saveBlob(new Blob([zoom.svg], { type: "image/svg+xml;charset=utf-8" }), "openwiki-diagram.svg");
   };
 
   const downloadPng = () => {
-    if (!zoom) return;
+    if (zoom?.kind !== "svg") return;
     const url = URL.createObjectURL(new Blob([zoom.svg], { type: "image/svg+xml;charset=utf-8" }));
     const img = new Image();
     img.onload = () => {
@@ -128,7 +132,7 @@ export function Markdown({ text }: { text: string }) {
               }
               node.classList.add("cursor-pointer");
               node.title = t("wiki.mermaidHint");
-              node.onclick = () => setZoom({ svg, src: candidate });
+              node.onclick = () => setZoom({ kind: "svg", svg, src: candidate });
               rendered = true;
               break;
             } catch { /* 原图失败 → 用容错后的源码再试一次 */ }
@@ -152,6 +156,27 @@ export function Markdown({ text }: { text: string }) {
       }
     }
 
+    // 给标题加锚点 id，供页面内目录跳转
+    const usedIds = new Set<string>();
+    for (const el of Array.from(body.querySelectorAll("h1, h2, h3"))) {
+      const text = el.textContent?.trim() ?? "";
+      if (!text) continue;
+      const base = text.replace(/[^\w\u4e00-\u9fa5]+/g, "-").replace(/^-+|-+$/g, "") || "section";
+      let id = base;
+      let n = 2;
+      while (usedIds.has(id)) id = `${base}-${n++}`;
+      usedIds.add(id);
+      el.id = id;
+    }
+
+    // 图片点击全屏查看
+    for (const el of Array.from(body.querySelectorAll("img"))) {
+      if (el instanceof HTMLImageElement) {
+        el.classList.add("cursor-zoom-in");
+        el.onclick = () => setZoom({ kind: "img", url: el.src, alt: el.alt || "" });
+      }
+    }
+
     return () => {
       for (const { root } of rootsRef.current) root.unmount();
       rootsRef.current = [];
@@ -162,22 +187,37 @@ export function Markdown({ text }: { text: string }) {
     <>
       <div ref={bodyRef} className="wiki-prose" />
       <Dialog open={zoom !== null} onOpenChange={(v) => !v && setZoom(null)}>
-        <DialogContent className="max-w-5xl">
+        <DialogContent className="flex h-[96vh] max-w-[96vw] flex-col p-6">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Maximize2 className="size-4" />{t("wiki.mermaidZoomTitle")}</DialogTitle>
-            <DialogDescription>{t("wiki.mermaidZoomDesc")}</DialogDescription>
+            <DialogTitle className="flex items-center gap-2">
+              <Maximize2 className="size-4" />
+              {zoom?.kind === "img" ? t("wiki.imagePreview") : t("wiki.mermaidZoomTitle")}
+            </DialogTitle>
+            <DialogDescription>
+              {zoom?.kind === "img" ? t("wiki.imageZoomDesc") : t("wiki.mermaidZoomDesc")}
+            </DialogDescription>
           </DialogHeader>
-          <div
-            className="max-h-[55vh] overflow-auto rounded-lg border bg-card p-4"
-            dangerouslySetInnerHTML={{ __html: zoom?.svg ?? "" }}
-          />
-          <details className="mt-3">
-            <summary className="cursor-pointer text-xs text-muted-foreground">{t("wiki.mermaidSource")}</summary>
-            <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-muted p-2 font-mono text-[11px]">{zoom?.src}</pre>
-          </details>
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto rounded-lg border bg-card p-4">
+            {zoom?.kind === "svg" && (
+              <div className="w-full" dangerouslySetInnerHTML={{ __html: zoom.svg }} />
+            )}
+            {zoom?.kind === "img" && (
+              <img src={zoom.url} alt={zoom.alt} className="max-h-full max-w-full object-contain" />
+            )}
+          </div>
+          {zoom?.kind === "svg" && (
+            <details className="mt-3 shrink-0">
+              <summary className="cursor-pointer text-xs text-muted-foreground">{t("wiki.mermaidSource")}</summary>
+              <pre className="mt-2 max-h-32 overflow-auto rounded-md bg-muted p-2 font-mono text-[11px]">{zoom.src}</pre>
+            </details>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={downloadSvg}><Download />{t("wiki.downloadSvg")}</Button>
-            <Button variant="outline" onClick={downloadPng}><Download />{t("wiki.downloadPng")}</Button>
+            {zoom?.kind === "svg" && (
+              <>
+                <Button variant="outline" onClick={downloadSvg}><Download />{t("wiki.downloadSvg")}</Button>
+                <Button variant="outline" onClick={downloadPng}><Download />{t("wiki.downloadPng")}</Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

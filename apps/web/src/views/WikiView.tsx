@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
-  Coins, RefreshCw, Sparkles,
+  Bot, Coins, Copy, RefreshCw, Sparkles, Terminal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -26,6 +26,11 @@ interface RepoDetail {
 interface TokenStats { input: number; output: number; total: number; calls: number }
 const EMPTY_TOKENS: TokenStats = { input: 0, output: 0, total: 0, calls: 0 };
 const fmtTokens = (n: number) => n.toLocaleString();
+
+const MCP_COMMANDS = {
+  claude: "claude mcp add --scope user --transport http openwiki http://127.0.0.1:41888/mcp",
+  codex: "codex mcp add openwiki --url http://127.0.0.1:41888/mcp",
+};
 
 export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
   const { t } = useTranslation();
@@ -204,7 +209,12 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
       <ScrollArea className="flex-1">
         <div className="mx-auto max-w-3xl px-10 py-8">
           {activePage ? (
-            <PageReader repoId={repoId} pageKey={activePage} />
+            <PageReader
+              repoId={repoId}
+              pageKey={activePage}
+              pages={detail.pages}
+              onNavigate={setActivePage}
+            />
           ) : (
             <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-12 text-center">
               <BookOpenText className="size-8 text-muted-foreground" />
@@ -329,6 +339,40 @@ function JobPanel({ job, steps, progress, onRetry, onPickModel }: {
         </div>
       )}
 
+      <div className="mt-2 flex items-center gap-1.5">
+        <span className="text-[11px] text-muted-foreground">{t("wiki.mcpClients")}</span>
+        <Tooltip content={MCP_COMMANDS.claude}>
+          <button
+            type="button"
+            aria-label="Claude Code"
+            className="rounded-md p-1 text-muted-foreground/80 cursor-pointer transition-colors hover:bg-accent hover:text-foreground"
+            onClick={() => void (async () => {
+              try {
+                await navigator.clipboard.writeText(MCP_COMMANDS.claude);
+                toast.success(t("wiki.cmdCopied"), { description: "Claude Code" });
+              } catch { toast.error(t("wiki.copyFailed")); }
+            })()}
+          >
+            <Terminal className="size-3.5" />
+          </button>
+        </Tooltip>
+        <Tooltip content={MCP_COMMANDS.codex}>
+          <button
+            type="button"
+            aria-label="Codex"
+            className="rounded-md p-1 text-muted-foreground/80 cursor-pointer transition-colors hover:bg-accent hover:text-foreground"
+            onClick={() => void (async () => {
+              try {
+                await navigator.clipboard.writeText(MCP_COMMANDS.codex);
+                toast.success(t("wiki.cmdCopied"), { description: "Codex" });
+              } catch { toast.error(t("wiki.copyFailed")); }
+            })()}
+          >
+            <Bot className="size-3.5" />
+          </button>
+        </Tooltip>
+      </div>
+
       {["error", "model_expired", "waiting_quota", "needs_attention"].includes(job.status) && (
         <Button
           variant="outline"
@@ -393,15 +437,19 @@ function QuotaCountdown({ resumeAt }: { resumeAt: string }) {
   );
 }
 
-function PageReader({ repoId, pageKey }: { repoId: number; pageKey: string }) {
+function PageReader({ repoId, pageKey, pages, onNavigate }: {
+  repoId: number; pageKey: string; pages: PageMeta[]; onNavigate: (key: string) => void;
+}) {
   const { t } = useTranslation();
   const [md, setMd] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     setMd(null);
     setError(null);
+    setCopied(false);
     api<{ page: { title: string; content_md: string | null } }>(
       `/api/repos/${repoId}/pages/${encodeURIComponent(pageKey)}`,
     ).then((d) => {
@@ -410,13 +458,76 @@ function PageReader({ repoId, pageKey }: { repoId: number; pageKey: string }) {
     }).catch((e) => setError((e as Error).message));
   }, [repoId, pageKey]);
 
+  // 从正文标题生成页内目录（与 Markdown 组件生成的锚点 id 一致）
+  const headings = useMemo(() => {
+    if (!md) return [] as { id: string; title: string; level: number }[];
+    const out: { id: string; title: string; level: number }[] = [];
+    const used = new Set<string>();
+    for (const line of md.split("\n")) {
+      const m = /^(#{2,3})\s+(.+)$/.exec(line.trim());
+      if (!m) continue;
+      const text = m[2].replace(/[`*_]/g, "").trim();
+      const base = text.replace(/[^\w\u4e00-\u9fa5]+/g, "-").replace(/^-+|-+$/g, "") || "section";
+      let id = base;
+      let n = 2;
+      while (used.has(id)) id = `${base}-${n++}`;
+      used.add(id);
+      out.push({ id, title: text, level: m[1].length });
+    }
+    return out;
+  }, [md]);
+
+  const idx = pages.findIndex((p) => p.page_key === pageKey);
+  const prev = idx > 0 ? pages[idx - 1] : null;
+  const next = idx >= 0 && idx < pages.length - 1 ? pages[idx + 1] : null;
+
+  const copy = async () => {
+    if (!md) return;
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* 剪贴板不可用则忽略 */ }
+  };
+
   if (error) return <p className="text-sm text-destructive">{t("wiki.loadFailed", { msg: error })}</p>;
   return (
     <article>
       {md === null ? (
         <p className="text-sm text-muted-foreground">{t("wiki.rendering")}</p>
       ) : (
-        <Markdown text={md} />
+        <>
+          <div className="mb-5 flex items-start justify-between gap-3 rounded-lg border bg-card px-3 py-2">
+            <details className="min-w-0 flex-1">
+              <summary className="cursor-pointer text-xs font-medium">{t("wiki.toc")}（{headings.length}）</summary>
+              {headings.length > 0 && (
+                <ul className="mt-2 space-y-1">
+                  {headings.map((h) => (
+                    <li key={h.id} className={h.level === 3 ? "pl-4" : ""}>
+                      <a href={`#${h.id}`} className="text-xs text-primary hover:underline">{h.title}</a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </details>
+            <Button variant="outline" size="sm" className="shrink-0" onClick={() => void copy()}>
+              <Copy />{copied ? t("wiki.copied") : t("wiki.copyPage")}
+            </Button>
+          </div>
+          <Markdown text={md} />
+          <div className="mt-10 flex items-center justify-between gap-3 border-t pt-4 text-xs">
+            {prev ? (
+              <button className="cursor-pointer text-primary hover:underline" onClick={() => onNavigate(prev.page_key)}>
+                ← {t("wiki.prevPage")}：{prev.title}
+              </button>
+            ) : <span />}
+            {next ? (
+              <button className="cursor-pointer text-primary hover:underline" onClick={() => onNavigate(next.page_key)}>
+                {t("wiki.nextPage")}：{next.title} →
+              </button>
+            ) : <span />}
+          </div>
+        </>
       )}
       {title && <p className="sr-only">{title}</p>}
     </article>
