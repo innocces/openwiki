@@ -18,13 +18,15 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 
 - **Repo → Wiki**: local directory or remote URL; multi-page technical docs (structure planning → per-page generation → local index)
 - **Refine existing wiki**: detects existing docs (`docs/wiki`, `wiki/` and similar); keeps what works, fills gaps, upgrades stale content
-- **Editor-grade code rendering**: shiki syntax highlighting for all languages, line numbers, one-click copy; Mermaid diagrams
+- **Editor-grade code rendering**: shiki syntax highlighting for all languages, line numbers, one-click copy; Mermaid diagrams and inline images open full-screen with download
+- **Reading experience**: on-page TOC, previous/next navigation, copy page as Markdown; search hits are highlighted
+- **Custom themes**: dark / light / system + 5 accent colors, applied to UI, wiki prose and code blocks
 - **Quota-aware resume**: jobs pause on free-quota exhaustion (UTC-midnight countdown) and resume from the last checkpoint — no wasted tokens
 - **Token stats**: the job panel shows input / output / total tokens and LLM call count in real time
 - **Knowledge base management**: lock / unlock / delete in a dedicated page (locked bases cannot be deleted or regenerated), plus quick delete per sidebar item
 - **Model inspection**: OpenCode free-model list refreshed every 6h with transparent scoring; expired models auto-switch (opt-in) or hand-pick
 - **Local search**: SQLite FTS5 full-text index works offline; optional embedding key for hybrid semantic search
-- **MCP server**: expose generated knowledge bases to Claude Code / opencode / other MCP clients — see [docs/mcp.en.md](docs/mcp.en.md)
+- **MCP server**: expose generated knowledge bases to Claude Code / opencode / other MCP clients; built-in sandboxed file tools (list / read / search source files), no extra filesystem server — see [docs/mcp.en.md](docs/mcp.en.md)
 - **i18n**: Simplified Chinese / English UI switcher
 - **Legal info**: third-party licenses, disclaimers and model privacy notices built in
 
