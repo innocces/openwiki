@@ -35,6 +35,25 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 需要完整历史来生成自上一个 tag 以来的变更日志
+
+      - name: Generate release notes from commits
+        shell: bash
+        run: |
+          PREV=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          RANGE="$([ -n "$PREV" ] && echo "$PREV..HEAD" || echo "HEAD")"
+          {
+            echo "RELEASE_NOTES<<EOF"
+            echo "## 本次变更 / Changes"
+            echo ""
+            git log --no-merges --pretty=format:'- %s (%h)' "$RANGE" | head -100
+            echo ""
+            echo ""
+            echo "---"
+            echo "自动更新通过本 Release 的 latest.json；详见 README。"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
 
       - uses: denoland/setup-deno@v2
         with:
@@ -78,7 +97,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "OpenWiki ${{ github.ref_name }}"
-          releaseBody: "DeepWiki 风格的仓库知识库。详见 README；自动更新通过内置 updater 使用本 Release 的 latest.json。"
+          releaseBody: ${{ env.RELEASE_NOTES }}
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
