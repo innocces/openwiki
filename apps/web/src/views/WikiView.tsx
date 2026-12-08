@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
-  Bot, Coins, Copy, RefreshCw, Sparkles, Terminal,
+  Bot, ChevronDown, ChevronRight, Coins, Copy, RefreshCw, Sparkles, Terminal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -38,6 +38,7 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
   const [activePage, setActivePage] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
   const [tick, setTick] = useState(0);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const initialPagePicked = useRef(false);
   const [retryJob, setRetryJob] = useState<Job | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -173,24 +174,60 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
         </div>
         <ScrollArea className="flex-1 px-3">
           <nav className="space-y-0.5 pb-4">
-            {detail.pages.map((p) => (
-              <button
-                key={p.page_key}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors cursor-pointer",
-                  p.parent_key ? "pl-6" : "",
-                  activePage === p.page_key
-                    ? "bg-primary/12 font-medium text-primary"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                  p.status !== "done" && "opacity-60",
-                )}
-                onClick={() => setActivePage(p.page_key)}
-                disabled={p.status !== "done"}
-              >
-                {p.status === "done" ? <CircleCheck className="size-3.5 shrink-0 text-primary/70" /> : <CircleDashed className="size-3.5 shrink-0" />}
-                <span className="truncate">{p.title}</span>
-              </button>
-            ))}
+            {(() => {
+              const topPages = detail.pages.filter(
+                (p) => !p.parent_key || !detail.pages.some((x) => x.page_key === p.parent_key),
+              );
+              const childrenOf = (key: string) => detail.pages.filter((p) => p.parent_key === key);
+              const pageButton = (p: PageMeta, depth: number) => (
+                <button
+                  key={p.page_key}
+                  style={{ paddingLeft: 10 + depth * 18 }}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-md py-1.5 pr-2.5 text-left text-sm transition-colors cursor-pointer",
+                    activePage === p.page_key
+                      ? "bg-primary/12 font-medium text-primary"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                    p.status !== "done" && "opacity-60",
+                  )}
+                  onClick={() => setActivePage(p.page_key)}
+                  disabled={p.status !== "done"}
+                >
+                  {p.status === "done"
+                    ? <CircleCheck className="size-3.5 shrink-0 text-primary/70" />
+                    : <CircleDashed className="size-3.5 shrink-0" />}
+                  <span className="truncate">{p.title}</span>
+                </button>
+              );
+              const renderPage = (p: PageMeta, depth: number): React.ReactNode => {
+                const kids = childrenOf(p.page_key);
+                const isCollapsed = collapsed.has(p.page_key);
+                return (
+                  <div key={p.page_key}>
+                    <div className="flex items-center gap-0.5">
+                      {kids.length > 0 && (
+                        <button
+                          type="button"
+                          aria-label={isCollapsed ? t("wiki.expand") : t("wiki.collapse")}
+                          className="shrink-0 rounded p-1 text-muted-foreground/70 cursor-pointer hover:bg-accent hover:text-foreground"
+                          onClick={() => setCollapsed((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(p.page_key)) next.delete(p.page_key);
+                            else next.add(p.page_key);
+                            return next;
+                          })}
+                        >
+                          {isCollapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                        </button>
+                      )}
+                      <div className="min-w-0 flex-1">{pageButton(p, depth)}</div>
+                    </div>
+                    {!isCollapsed && kids.map((kid) => renderPage(kid, depth + 1))}
+                  </div>
+                );
+              };
+              return topPages.map((p) => renderPage(p, 0));
+            })()}
             {detail.pages.length === 0 && <p className="px-2 py-4 text-xs text-muted-foreground">{t("wiki.structurePending")}</p>}
           </nav>
         </ScrollArea>
