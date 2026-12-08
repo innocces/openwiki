@@ -158,6 +158,21 @@ export async function handle(req: Request): Promise<Response> {
       return json({ ok: true });
     }
 
+    // ---------- export whole wiki as one Markdown file ----------
+    const exportMatch = path.match(/^\/api\/repos\/(\d+)\/export\.md$/);
+    if (exportMatch && method === "GET") {
+      const repoId = Number(exportMatch[1]);
+      const repo = db().prepare("SELECT name FROM repo WHERE id=?").get(repoId) as { name: string } | undefined;
+      if (!repo) return json({ error: "not found" }, 404);
+      const pages = db().prepare(
+        "SELECT title, content_md FROM wiki_page WHERE repo_id=? AND status='done' ORDER BY order_idx",
+      ).all(repoId) as { title: string; content_md: string | null }[];
+      const md = `# ${repo.name} · Wiki\n\n` + pages.map((p) => `## ${p.title}\n\n${p.content_md ?? ""}`).join("\n\n---\n\n");
+      const safeName = repo.name.replace(/[^\w\u4e00-\u9fa5-]/g, "_");
+      // 返回 JSON 而非裸文件，桌面端可复用统一的 ow_fetch IPC 通道下载
+      return json({ markdown: md, filename: `${safeName}-wiki.md` });
+    }
+
     // ---------- pages ----------
     const pageMatch = path.match(/^\/api\/repos\/(\d+)\/pages\/(.+)$/);
     if (pageMatch && method === "GET") {

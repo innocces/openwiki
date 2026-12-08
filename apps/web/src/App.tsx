@@ -66,6 +66,7 @@ export function App() {
   const [themeOpen, setThemeOpen] = useState(false);
   const [themeMode, setThemeMode] = useState<ThemeMode>(currentMode());
   const [accent, setAccentState] = useState<AccentKey>(currentAccent());
+  const [eventLog, setEventLog] = useState<{ time: string; text: string }[]>([]);
   const [appVersion, setAppVersion] = useState<string>("");
   useEffect(() => {
     if (!isDesktop()) return;
@@ -137,6 +138,12 @@ export function App() {
           else toast.error(status === "model_expired" ? t("toast.modelExpired") : t("toast.jobFailed"), { description: detail, duration: 10000 });
         }
       }
+      if (t === "step:update" && ev.detail) {
+        setEventLog((prev) => [
+          ...prev.slice(-9),
+          { time: new Date().toLocaleTimeString(), text: String(ev.detail).slice(0, 200) },
+        ]);
+      }
       if (t === "model:update") {
         const note = ev.note as string | undefined;
         if (note) toast.info(t("toast.modelChanged"), { description: note });
@@ -144,6 +151,20 @@ export function App() {
     });
     return close;
   }, [refreshRepos]);
+
+  // 快捷键：/ 打开检索（输入框内不拦截）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && ["INPUT", "TEXTAREA"].includes(el.tagName)) return;
+      if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setView({ kind: "search" });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const navBtn = (v: View, icon: React.ReactNode, label: string) => (
     <button
@@ -268,7 +289,7 @@ export function App() {
 
       {/* 主区 */}
       <main className="h-screen flex-1 overflow-y-auto">
-        {view.kind === "wiki" && <WikiView repoId={view.repoId} repos={repos} />}
+        {view.kind === "wiki" && <WikiView repoId={view.repoId} repos={repos} eventLog={eventLog} />}
         {view.kind === "search" && <SearchView repos={repos} />}
         {view.kind === "models" && <ModelsView />}
         {view.kind === "repos" && (

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
-  Bot, ChevronDown, ChevronRight, Coins, Copy, RefreshCw, Sparkles, Terminal,
+  Bot, ChevronDown, ChevronRight, Coins, Copy, Download, RefreshCw, Sparkles, Terminal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -32,7 +32,9 @@ const MCP_COMMANDS = {
   codex: "codex mcp add openwiki --url http://127.0.0.1:41888/mcp",
 };
 
-export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
+export function WikiView({ repoId, repos, eventLog }: {
+  repoId: number; repos: Repo[]; eventLog: { time: string; text: string }[];
+}) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<RepoDetail | null>(null);
   const [activePage, setActivePage] = useState<string | null>(null);
@@ -110,6 +112,25 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
     void loadDetail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoId]);
+
+  // 左右方向键翻页（不在输入框内时）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && ["INPUT", "TEXTAREA"].includes(el.tagName)) return;
+      if (!detail?.pages.length || !activePage) return;
+      const idx = detail.pages.findIndex((p) => p.page_key === activePage);
+      if (e.key === "ArrowLeft" && idx > 0) {
+        e.preventDefault();
+        setActivePage(detail.pages[idx - 1].page_key);
+      } else if (e.key === "ArrowRight" && idx >= 0 && idx < detail.pages.length - 1) {
+        e.preventDefault();
+        setActivePage(detail.pages[idx + 1].page_key);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detail, activePage]);
 
   // 任务从结束态重新进入活动态（重试/重新生成）时，回到进度视图而不是停在旧页面
   const prevJobStatus = useRef<string | null>(null);
@@ -236,6 +257,7 @@ export function WikiView({ repoId, repos }: { repoId: number; repos: Repo[] }) {
             job={job}
             steps={steps}
             progress={progress}
+            eventLog={eventLog}
             onRetry={() => void loadDetail()}
             onPickModel={() => { void openModelDialog(job); }}
           />
@@ -308,6 +330,7 @@ function JobPanel({ job, steps, progress, onRetry, onPickModel }: {
   job: Job;
   steps: Step[];
   progress: { pct: number; current: string; done: number; total: number; tokens: TokenStats };
+  eventLog: { time: string; text: string }[];
   onRetry: () => void;
   onPickModel: () => void;
 }) {
@@ -374,6 +397,19 @@ function JobPanel({ job, steps, progress, onRetry, onPickModel }: {
             <Badge variant="warning" className="gap-1"><BookOpenText className="size-3" />{t("wiki.enhanceMode")}</Badge>
           )}
         </div>
+      )}
+
+      {eventLog.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-[11px] text-muted-foreground">{t("wiki.eventLog")}（{eventLog.length}）</summary>
+          <div className="mt-1 max-h-28 space-y-0.5 overflow-auto">
+            {eventLog.map((e, i) => (
+              <div key={i} className="font-mono text-[10px] leading-relaxed text-muted-foreground">
+                <span className="opacity-60">{e.time}</span> {e.text}
+              </div>
+            ))}
+          </div>
+        </details>
       )}
 
       <div className="mt-2 flex items-center gap-1.5">
@@ -527,6 +563,22 @@ function PageReader({ repoId, pageKey, pages, onNavigate }: {
     } catch { /* 剪贴板不可用则忽略 */ }
   };
 
+  const exportAll = async () => {
+    try {
+      const d = await api<{ markdown: string; filename: string }>(`/api/repos/${repoId}/export.md`);
+      const blob = new Blob([d.markdown], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = d.filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success(t("wiki.exported"), { description: d.filename });
+    } catch (e) {
+      toast.error(t("wiki.copyFailed"), { description: (e as Error).message });
+    }
+  };
+
   if (error) return <p className="text-sm text-destructive">{t("wiki.loadFailed", { msg: error })}</p>;
   return (
     <article>
@@ -547,9 +599,14 @@ function PageReader({ repoId, pageKey, pages, onNavigate }: {
                 </ul>
               )}
             </details>
-            <Button variant="outline" size="sm" className="shrink-0" onClick={() => void copy()}>
-              <Copy />{copied ? t("wiki.copied") : t("wiki.copyPage")}
-            </Button>
+            <div className="flex shrink-0 gap-1.5">
+              <Button variant="outline" size="sm" onClick={() => void copy()}>
+                <Copy />{copied ? t("wiki.copied") : t("wiki.copyPage")}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void exportAll()}>
+                <Download />{t("wiki.exportAll")}
+              </Button>
+            </div>
           </div>
           <Markdown text={md} />
           <div className="mt-10 flex items-center justify-between gap-3 border-t pt-4 text-xs">
