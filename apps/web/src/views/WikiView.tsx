@@ -138,7 +138,20 @@ export function WikiView({ repoId, repos, eventLog }: {
           }
         }
         const { svg } = await mermaid.render(`ow-graph-${Date.now()}`, lines.join("\n"));
-        if (!cancelled && graphRef.current) graphRef.current.innerHTML = svg;
+        if (!cancelled && graphRef.current) {
+          graphRef.current.innerHTML = svg;
+          const idToKey = new Map([...ids].map(([key, id]) => [id, key]));
+          for (const node of Array.from(graphRef.current.querySelectorAll("g.node"))) {
+            const el = node as unknown as HTMLElement;
+            const nid = (el.id || "").replace(/^flowchart-/, "").replace(/-\d+$/, "");
+            const pageKey = idToKey.get(nid)
+              ?? [...idToKey].find(([id]) => el.id.includes(id))?.[1];
+            if (pageKey) {
+              el.style.cursor = "pointer";
+              el.onclick = () => { setActivePage(pageKey); setShowGraph(false); };
+            }
+          }
+        }
       } catch { /* 渲染失败时保留空容器 */ }
     })();
     return () => { cancelled = true; };
@@ -233,12 +246,6 @@ export function WikiView({ repoId, repos, eventLog }: {
           </Button>
         </div>
         <ScrollArea className="flex-1 px-3">
-          {showGraph ? (
-            <div className="flex flex-col items-center">
-              <p className="py-3 text-xs text-muted-foreground">{t("wiki.graphHint")}</p>
-              <div ref={graphRef} className="w-full min-h-[240px] scale-[0.85]" />
-            </div>
-          ) : (
           <nav className="space-y-0.5 pb-4">
             {(() => {
               const topPages = detail.pages.filter(
@@ -296,7 +303,6 @@ export function WikiView({ repoId, repos, eventLog }: {
             })()}
             {detail.pages.length === 0 && <p className="px-2 py-4 text-xs text-muted-foreground">{t("wiki.structurePending")}</p>}
           </nav>
-          )}
         </ScrollArea>
         {job && (
           <JobPanel
@@ -312,8 +318,14 @@ export function WikiView({ repoId, repos, eventLog }: {
 
       {/* 内容 */}
       <ScrollArea className="flex-1">
-        <div className="mx-auto max-w-3xl px-10 py-8">
-          {activePage ? (
+        <div className={cn("mx-auto px-10 py-8", showGraph ? "max-w-5xl" : "max-w-3xl")}>
+          {showGraph ? (
+            <>
+              <h1 className="text-2xl font-semibold tracking-tight">{t("wiki.graphTab")}</h1>
+              <p className="mt-1 text-sm text-muted-foreground">{t("wiki.graphHint")} · {t("wiki.graphClickHint")}</p>
+              <div ref={graphRef} className="mt-6 min-h-[460px] w-full" />
+            </>
+          ) : activePage ? (
             <PageReader
               repoId={repoId}
               pageKey={activePage}
@@ -381,10 +393,19 @@ function JobPanel({ job, steps, progress, eventLog, onRetry, onPickModel }: {
   onPickModel: () => void;
 }) {
   const { t } = useTranslation();
+  const [panelCollapsed, setPanelCollapsed] = useState(false);
   return (
     <div className="border-t px-4 py-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="font-mono text-xs text-muted-foreground">{t("wiki.jobLabel", { kind: job.kind, id: job.id })}</span>
+        <button
+          type="button"
+          className="flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground"
+          onClick={() => setPanelCollapsed((v) => !v)}
+          aria-label={panelCollapsed ? t("wiki.expand") : t("wiki.collapse")}
+        >
+          {panelCollapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+          <span className="font-mono text-xs">{t("wiki.jobLabel", { kind: job.kind, id: job.id })}</span>
+        </button>
         <JobStatusChip status={job.status} />
       </div>
       <Progress value={progress.pct} className={job.status === "waiting_quota" ? "opacity-90 [&>[data-slot=indicator]]:bg-chart-2" : ""} />
@@ -393,6 +414,7 @@ function JobPanel({ job, steps, progress, eventLog, onRetry, onPickModel }: {
         <span className="font-mono">{progress.done}/{progress.total}</span>
       </div>
 
+      {!panelCollapsed && (<>
       {job.status === "waiting_quota" && job.resume_at && <QuotaCountdown resumeAt={job.resume_at} />}
 
       {progress.tokens.calls > 0 && (
@@ -502,6 +524,7 @@ function JobPanel({ job, steps, progress, eventLog, onRetry, onPickModel }: {
           <RefreshCw />{job.status === "model_expired" ? t("wiki.retryWithNewModel") : t("wiki.retry")}
         </Button>
       )}
+      </>)}
     </div>
   );
 }

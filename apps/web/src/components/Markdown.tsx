@@ -15,7 +15,7 @@ function sanitizeMermaid(src: string): string {
   ).join("\n");
 }
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileCode, Maximize2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { marked } from "marked";
@@ -32,6 +32,15 @@ type ZoomState =
   | { kind: "svg"; svg: string; src: string }
   | { kind: "img"; url: string; alt: string };
 
+const langFromPath = (p: string) => {
+  const ext = p.split(".").pop()?.toLowerCase() ?? "";
+  return ({
+    ts: "typescript", tsx: "tsx", js: "javascript", jsx: "jsx", rs: "rust",
+    md: "markdown", json: "json", py: "python", go: "go", css: "css",
+    html: "html", yml: "yaml", yaml: "yaml", sh: "bash", sql: "sql",
+  } as Record<string, string>)[ext] ?? ext;
+};
+
 export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
   const { t } = useTranslation();
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -39,11 +48,32 @@ export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
   const [zoom, setZoom] = useState<ZoomState | null>(null);
   const [themeTick, setThemeTick] = useState(0);
   const [filePreview, setFilePreview] = useState<{ path: string; content: string | null; error: string | null } | null>(null);
+  const [symbol, setSymbol] = useState<{ name: string; snippet: string } | null>(null);
 
   useEffect(() => subscribeTheme(() => setThemeTick((x) => x + 1)), []);
 
+  const symbols = useMemo(() => {
+    const content = filePreview?.content;
+    if (!content) return [] as string[];
+    const names = new Set<string>();
+    for (const line of content.split("\n")) {
+      const m = /\b(?:export\s+)?(?:interface|type|class|enum|function|const)\s+([A-Za-z_$][\w$]*)/.exec(line);
+      if (m) names.add(m[1]);
+    }
+    return [...names].slice(0, 40);
+  }, [filePreview?.content]);
+
+  const showSymbol = (name: string) => {
+    const content = filePreview?.content ?? "";
+    const lines = content.split("\n");
+    const idx = lines.findIndex((l) => new RegExp(`\\b(?:interface|type|class|enum|function|const)\\s+${name}\\b`).test(l));
+    if (idx < 0) return;
+    setSymbol({ name, snippet: lines.slice(Math.max(0, idx - 1), idx + 18).join("\n") });
+  };
+
   const openFile = async (path: string) => {
     setFilePreview({ path, content: null, error: null });
+    setSymbol(null);
     if (!repoId) return;
     try {
       const d = await api<{ content: string }>(`/api/repos/${repoId}/file?path=${encodeURIComponent(path)}`);
@@ -211,7 +241,7 @@ export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
     <>
       <div ref={bodyRef} className="wiki-prose" />
       <Dialog open={zoom !== null} onOpenChange={(v) => !v && setZoom(null)}>
-        <DialogContent className="flex h-[96vh] max-w-[96vw] flex-col p-6">
+        <DialogContent className="flex h-screen max-w-[100vw] flex-col rounded-none border-0 p-4">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Maximize2 className="size-4" />
@@ -247,7 +277,7 @@ export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
       </Dialog>
 
       <Dialog open={filePreview !== null} onOpenChange={(v) => !v && setFilePreview(null)}>
-        <DialogContent className="flex h-[90vh] max-w-5xl flex-col">
+        <DialogContent className="flex h-screen max-w-[100vw] flex-col rounded-none border-0 p-4">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileCode className="size-4" />
@@ -255,9 +285,40 @@ export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
             </DialogTitle>
             <DialogDescription>{t("wiki.filePreviewDesc")}</DialogDescription>
           </DialogHeader>
-          <pre className="min-h-0 flex-1 overflow-auto rounded-lg border bg-muted p-3 font-mono text-xs leading-relaxed">
-            {filePreview?.error ?? filePreview?.content ?? t("wiki.loading")}
-          </pre>
+          {symbols.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {symbols.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => showSymbol(name)}
+                  className="cursor-pointer rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+          {symbol && (
+            <div className="shrink-0 rounded-lg border bg-card p-2">
+              <div className="mb-1 flex items-center justify-between text-xs">
+                <span className="font-mono font-medium">{t("wiki.symbolDef")}: {symbol.name}</span>
+                <button type="button" className="cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => setSymbol(null)}>
+                  {t("common.close")}
+                </button>
+              </div>
+              <pre className="max-h-40 overflow-auto rounded bg-muted p-2 font-mono text-[11px]">{symbol.snippet}</pre>
+            </div>
+          )}
+          <div className="min-h-0 flex-1 overflow-auto">
+            {filePreview?.error ? (
+              <p className="p-3 text-sm text-destructive">{filePreview.error}</p>
+            ) : filePreview?.content ? (
+              <CodeBlock code={filePreview.content} lang={langFromPath(filePreview.path)} />
+            ) : (
+              <p className="p-3 text-sm text-muted-foreground">{t("wiki.loading")}</p>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </>
