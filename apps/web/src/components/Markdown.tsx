@@ -16,12 +16,13 @@ function sanitizeMermaid(src: string): string {
 }
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Maximize2 } from "lucide-react";
+import { Download, FileCode, Maximize2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { marked } from "marked";
 import { createRoot, type Root } from "react-dom/client";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { subscribeTheme } from "../theme.ts";
+import { api } from "../api.ts";
 import { Button } from "./ui/button.tsx";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog.tsx";
 
@@ -31,14 +32,26 @@ type ZoomState =
   | { kind: "svg"; svg: string; src: string }
   | { kind: "img"; url: string; alt: string };
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
   const { t } = useTranslation();
   const bodyRef = useRef<HTMLDivElement>(null);
   const rootsRef = useRef<{ el: Element; root: Root }[]>([]);
   const [zoom, setZoom] = useState<ZoomState | null>(null);
   const [themeTick, setThemeTick] = useState(0);
+  const [filePreview, setFilePreview] = useState<{ path: string; content: string | null; error: string | null } | null>(null);
 
   useEffect(() => subscribeTheme(() => setThemeTick((x) => x + 1)), []);
+
+  const openFile = async (path: string) => {
+    setFilePreview({ path, content: null, error: null });
+    if (!repoId) return;
+    try {
+      const d = await api<{ content: string }>(`/api/repos/${repoId}/file?path=${encodeURIComponent(path)}`);
+      setFilePreview({ path, content: d.content, error: null });
+    } catch (e) {
+      setFilePreview({ path, content: null, error: (e as Error).message });
+    }
+  };
 
   const saveBlob = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
@@ -169,6 +182,17 @@ export function Markdown({ text }: { text: string }) {
       el.id = id;
     }
 
+    // 正文中的文件路径点击预览源码
+    if (repoId) {
+      for (const el of Array.from(body.querySelectorAll("code:not(pre code)"))) {
+        const path = el.textContent?.trim() ?? "";
+        if (!/\.(ts|tsx|js|jsx|rs|md|json|py|go|java|css|html|yml|yaml|toml|sh|sql|txt)\b/i.test(path) && !path.includes("/")) continue;
+        el.classList.add("cursor-pointer", "text-primary");
+        el.title = t("wiki.openSource");
+        el.onclick = () => void openFile(path);
+      }
+    }
+
     // 图片点击全屏查看
     for (const el of Array.from(body.querySelectorAll("img"))) {
       if (el instanceof HTMLImageElement) {
@@ -181,7 +205,7 @@ export function Markdown({ text }: { text: string }) {
       for (const { root } of rootsRef.current) root.unmount();
       rootsRef.current = [];
     };
-  }, [text, themeTick]);
+  }, [text, themeTick, repoId]);
 
   return (
     <>
@@ -219,6 +243,21 @@ export function Markdown({ text }: { text: string }) {
               </>
             )}
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={filePreview !== null} onOpenChange={(v) => !v && setFilePreview(null)}>
+        <DialogContent className="flex h-[90vh] max-w-5xl flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileCode className="size-4" />
+              <span className="truncate font-mono text-sm">{filePreview?.path}</span>
+            </DialogTitle>
+            <DialogDescription>{t("wiki.filePreviewDesc")}</DialogDescription>
+          </DialogHeader>
+          <pre className="min-h-0 flex-1 overflow-auto rounded-lg border bg-muted p-3 font-mono text-xs leading-relaxed">
+            {filePreview?.error ?? filePreview?.content ?? t("wiki.loading")}
+          </pre>
         </DialogContent>
       </Dialog>
     </>

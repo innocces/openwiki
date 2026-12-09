@@ -41,6 +41,8 @@ export function WikiView({ repoId, repos, eventLog }: {
   const [steps, setSteps] = useState<Step[]>([]);
   const [tick, setTick] = useState(0);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [showGraph, setShowGraph] = useState(false);
+  const graphRef = useRef<HTMLDivElement>(null);
   const initialPagePicked = useRef(false);
   const [retryJob, setRetryJob] = useState<Job | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -112,6 +114,35 @@ export function WikiView({ repoId, repos, eventLog }: {
     void loadDetail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoId]);
+
+  // 知识图谱：用 Mermaid 展示页面的父子关系
+  useEffect(() => {
+    if (!showGraph || !detail?.pages.length || !graphRef.current) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const mermaid = (await import("mermaid")).default;
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: document.documentElement.classList.contains("light") ? "light" : "dark",
+          securityLevel: "strict",
+        });
+        const ids = new Map(detail.pages.map((p) => [p.page_key, p.page_key.replace(/[^A-Za-z0-9_]/g, "_")]));
+        const lines = ["flowchart TD"];
+        for (const p of detail.pages) {
+          lines.push(`  ${ids.get(p.page_key)}["${String(p.title).replace(/"/g, "'")}"]`);
+        }
+        for (const p of detail.pages) {
+          if (p.parent_key && ids.has(p.parent_key)) {
+            lines.push(`  ${ids.get(p.parent_key)} --> ${ids.get(p.page_key)}`);
+          }
+        }
+        const { svg } = await mermaid.render(`ow-graph-${Date.now()}`, lines.join("\n"));
+        if (!cancelled && graphRef.current) graphRef.current.innerHTML = svg;
+      } catch { /* 渲染失败时保留空容器 */ }
+    })();
+    return () => { cancelled = true; };
+  }, [showGraph, detail?.pages]);
 
   // 左右方向键翻页（不在输入框内时）
   useEffect(() => {
@@ -189,11 +220,25 @@ export function WikiView({ repoId, repos, eventLog }: {
     <div className="flex h-full">
       {/* 目录 + 任务面板 */}
       <aside className="flex w-72 shrink-0 flex-col border-r bg-sidebar/50">
-        <div className="flex items-center gap-2 px-4 pt-5 pb-3">
+        <div className="flex items-center gap-2 px-4 pt-5 pb-2">
           <span className="truncate font-semibold">{repo.name}</span>
           <RepoStatusBadge status={repo.status} />
         </div>
+        <div className="flex gap-1 px-3 pb-2">
+          <Button size="sm" variant={showGraph ? "outline" : "default"} className="flex-1" onClick={() => setShowGraph(false)}>
+            {t("wiki.tocTab")}
+          </Button>
+          <Button size="sm" variant={showGraph ? "default" : "outline"} className="flex-1" onClick={() => setShowGraph(true)}>
+            {t("wiki.graphTab")}
+          </Button>
+        </div>
         <ScrollArea className="flex-1 px-3">
+          {showGraph ? (
+            <div className="flex flex-col items-center">
+              <p className="py-3 text-xs text-muted-foreground">{t("wiki.graphHint")}</p>
+              <div ref={graphRef} className="w-full min-h-[240px] scale-[0.85]" />
+            </div>
+          ) : (
           <nav className="space-y-0.5 pb-4">
             {(() => {
               const topPages = detail.pages.filter(
@@ -251,6 +296,7 @@ export function WikiView({ repoId, repos, eventLog }: {
             })()}
             {detail.pages.length === 0 && <p className="px-2 py-4 text-xs text-muted-foreground">{t("wiki.structurePending")}</p>}
           </nav>
+          )}
         </ScrollArea>
         {job && (
           <JobPanel
@@ -608,7 +654,7 @@ function PageReader({ repoId, pageKey, pages, onNavigate }: {
               </Button>
             </div>
           </div>
-          <Markdown text={md} />
+          <Markdown text={md} repoId={repoId} />
           <div className="mt-10 flex items-center justify-between gap-3 border-t pt-4 text-xs">
             {prev ? (
               <button className="cursor-pointer text-primary hover:underline" onClick={() => onNavigate(prev.page_key)}>

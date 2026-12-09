@@ -1,4 +1,5 @@
 // HTTP API + SSE。所有 UI 交互都走这里；SSE 推送任务进度（简报第 10 条）。
+import { resolve } from "@std/path";
 import { db, touch } from "./db.ts";
 import { subscribe, publish } from "./events.ts";
 import { searchRepo } from "./search.ts";
@@ -171,6 +172,25 @@ export async function handle(req: Request): Promise<Response> {
       const safeName = repo.name.replace(/[^\w\u4e00-\u9fa5-]/g, "_");
       // 返回 JSON 而非裸文件，桌面端可复用统一的 ow_fetch IPC 通道下载
       return json({ markdown: md, filename: `${safeName}-wiki.md` });
+    }
+
+    // ---------- 读取仓库内源码文件（供 Wiki 正文引用跳转预览） ----------
+    const fileMatch = path.match(/^\/api\/repos\/(\d+)\/file$/);
+    if (fileMatch && method === "GET") {
+      const repoId = Number(fileMatch[1]);
+      const rel = url.searchParams.get("path") ?? "";
+      const repo = db().prepare("SELECT local_path FROM repo WHERE id=?").get(repoId) as { local_path: string | null } | undefined;
+      if (!repo?.local_path) return json({ error: "该仓库没有本地路径" }, 400);
+      const root = resolve(repo.local_path);
+      const full = resolve(root, rel);
+      const sep = Deno.build.os === "windows" ? "\\" : "/";
+      if (full !== root && !full.startsWith(root + sep)) return json({ error: "路径超出仓库目录" }, 403);
+      try {
+        const content = await Deno.readTextFile(full);
+        return json({ path: rel, content: content.length > 200_000 ? content.slice(0, 200_000) + "\n…（已截断）" : content });
+      } catch {
+        return json({ error: "文件不存在或无法读取" }, 404);
+      }
     }
 
     // ---------- pages ----------
