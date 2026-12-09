@@ -372,7 +372,7 @@ export function WikiView({ repoId, repos, eventLog }: {
   );
 }
 
-function JobPanel({ job, steps, progress, onRetry, onPickModel }: {
+function JobPanel({ job, steps, progress, eventLog, onRetry, onPickModel }: {
   job: Job;
   steps: Step[];
   progress: { pct: number; current: string; done: number; total: number; tokens: TokenStats };
