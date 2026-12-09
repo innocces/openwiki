@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { cn } from "../lib/utils.ts";
+import { subscribeTheme } from "../theme.ts";
 import { useTranslation } from "react-i18next";
 
 type Highlighter = Awaited<ReturnType<typeof import("shiki").createHighlighter>>;
@@ -14,7 +15,7 @@ async function getHighlighter(): Promise<Highlighter> {
   if (!highlighterPromise) {
     highlighterPromise = import("shiki").then((shiki) =>
       shiki.createHighlighter({
-        themes: ["github-dark-default", "catppuccin-macchiato"],
+        themes: ["github-dark-default", "github-light-default"],
         langs: ["typescript", "javascript", "tsx", "json"],
       }),
     );
@@ -22,7 +23,7 @@ async function getHighlighter(): Promise<Highlighter> {
   return highlighterPromise;
 }
 
-async function highlight(highlighter: Highlighter, code: string, lang: string): Promise<string> {
+async function highlight(highlighter: Highlighter, code: string, lang: string, theme: string): Promise<string> {
   if (!highlightedLangs.has(lang)) {
     try {
       await highlighter.loadLanguage(lang as never);
@@ -33,7 +34,7 @@ async function highlight(highlighter: Highlighter, code: string, lang: string): 
   }
   return highlighter.codeToHtml(code, {
     lang,
-    theme: "github-dark-default",
+    theme,
   });
 }
 
@@ -49,21 +50,27 @@ export function CodeBlock({ code, lang, filename, className }: CodeBlockProps) {
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [numbers, setNumbers] = useState(true);
+  const [themeTick, setThemeTick] = useState(0);
   const holder = useRef<HTMLDivElement>(null);
+
+  useEffect(() => subscribeTheme(() => setThemeTick((x) => x + 1)), []);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const h = await getHighlighter();
-        const out = await highlight(h, code, normalizeLang(lang));
+        const theme = document.documentElement.classList.contains("light")
+          ? "github-light-default"
+          : "github-dark-default";
+        const out = await highlight(h, code, normalizeLang(lang), theme);
         if (!cancelled) setHtml(out);
       } catch {
         if (!cancelled) setHtml(null);
       }
     })();
     return () => { cancelled = true; };
-  }, [code, lang]);
+  }, [code, lang, themeTick]);
 
   const copy = async () => {
     await navigator.clipboard.writeText(code);

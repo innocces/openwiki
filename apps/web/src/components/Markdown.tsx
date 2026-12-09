@@ -241,7 +241,7 @@ export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
     <>
       <div ref={bodyRef} className="wiki-prose" />
       <Dialog open={zoom !== null} onOpenChange={(v) => !v && setZoom(null)}>
-        <DialogContent className="flex h-screen max-w-[100vw] flex-col rounded-none border-0 p-4">
+        <DialogContent className="fixed left-0 top-0 flex h-screen w-screen max-h-none max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-4 shadow-none sm:max-w-none">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Maximize2 className="size-4" />
@@ -277,7 +277,7 @@ export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
       </Dialog>
 
       <Dialog open={filePreview !== null} onOpenChange={(v) => !v && setFilePreview(null)}>
-        <DialogContent className="flex h-screen max-w-[100vw] flex-col rounded-none border-0 p-4">
+        <DialogContent className="fixed left-0 top-0 flex h-screen w-screen max-h-none max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-4 shadow-none sm:max-w-none">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileCode className="size-4" />
