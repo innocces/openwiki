@@ -41,7 +41,7 @@ const langFromPath = (p: string) => {
   } as Record<string, string>)[ext] ?? ext;
 };
 
-export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
+export function Markdown({ text, repoId, findText }: { text: string; repoId?: number; findText?: string }) {
   const { t } = useTranslation();
   const bodyRef = useRef<HTMLDivElement>(null);
   const rootsRef = useRef<{ el: Element; root: Root }[]>([]);
@@ -212,6 +212,33 @@ export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
       el.id = id;
     }
 
+    // 页内查找：用 mark 包裹匹配文本（跳过代码块）
+    body.querySelectorAll("mark.ow-find").forEach((m) => m.replaceWith(...Array.from(m.childNodes)));
+    body.normalize();
+    if (findText) {
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+        acceptNode: (n) => n.parentElement?.closest("pre, code, script, style")
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+      });
+      const targets: Text[] = [];
+      while (walker.nextNode()) targets.push(walker.currentNode as Text);
+      const needle = findText.toLowerCase();
+      for (const node of targets) {
+        const text = node.textContent ?? "";
+        const i = text.toLowerCase().indexOf(needle);
+        if (i < 0 || !needle) continue;
+        try {
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + needle.length);
+          const mark = document.createElement("mark");
+          mark.className = "ow-find rounded-sm bg-yellow-300/40 text-inherit";
+          range.surroundContents(mark);
+        } catch { /* 跨节点匹配跳过 */ }
+      }
+    }
+
     // 正文中的文件路径点击预览源码
     if (repoId) {
       for (const el of Array.from(body.querySelectorAll("code:not(pre code)"))) {
@@ -235,7 +262,7 @@ export function Markdown({ text, repoId }: { text: string; repoId?: number }) {
       for (const { root } of rootsRef.current) root.unmount();
       rootsRef.current = [];
     };
-  }, [text, themeTick, repoId]);
+  }, [text, themeTick, repoId, findText]);
 
   return (
     <>

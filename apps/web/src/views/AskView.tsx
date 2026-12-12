@@ -13,6 +13,8 @@ import {
 
 interface Message { role: "user" | "assistant"; text: string; sources?: string[] }
 
+const historyKey = (repoId: number) => `openwiki-ask-${repoId}`;
+
 export function AskView({ repos }: { repos: Repo[] }) {
   const { t } = useTranslation();
   const [repoId, setRepoId] = useState<number>(repos[0]?.id ?? -1);
@@ -25,6 +27,20 @@ export function AskView({ repos }: { repos: Repo[] }) {
   useEffect(() => {
     if (repoId < 0 && repos.length > 0) setRepoId(repos[0].id);
   }, [repos, repoId]);
+
+  // 每个知识库独立保存最近的问答历史
+  useEffect(() => {
+    if (repoId < 0) return;
+    try {
+      const saved = localStorage.getItem(historyKey(repoId));
+      setMessages(saved ? JSON.parse(saved) as Message[] : []);
+    } catch { setMessages([]); }
+  }, [repoId]);
+
+  useEffect(() => {
+    if (repoId < 0) return;
+    localStorage.setItem(historyKey(repoId), JSON.stringify(messages.slice(-30)));
+  }, [messages, repoId]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -60,7 +76,10 @@ export function AskView({ repos }: { repos: Repo[] }) {
           <p className="mt-1 text-sm text-muted-foreground">{t("ask.subtitle")}</p>
         </div>
         {messages.length > 0 && (
-          <Button variant="outline" size="sm" onClick={() => setMessages([])}>
+          <Button variant="outline" size="sm" onClick={() => {
+            setMessages([]);
+            if (repoId > 0) localStorage.removeItem(historyKey(repoId));
+          }}>
             <Trash2 />{t("ask.clear")}
           </Button>
         )}

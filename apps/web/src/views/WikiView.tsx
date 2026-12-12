@@ -11,6 +11,7 @@ import { RepoStatusBadge } from "../App.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { Input } from "../components/ui/input.tsx";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "../components/ui/dialog.tsx";
@@ -42,6 +43,8 @@ export function WikiView({ repoId, repos, eventLog }: {
   const [tick, setTick] = useState(0);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [showGraph, setShowGraph] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findText, setFindText] = useState("");
   const graphRef = useRef<HTMLDivElement>(null);
   const initialPagePicked = useRef(false);
   const [retryJob, setRetryJob] = useState<Job | null>(null);
@@ -161,6 +164,11 @@ export function WikiView({ repoId, repos, eventLog }: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setFindOpen(true);
+        return;
+      }
       if (el && ["INPUT", "TEXTAREA"].includes(el.tagName)) return;
       if (!detail?.pages.length || !activePage) return;
       const idx = detail.pages.findIndex((p) => p.page_key === activePage);
@@ -331,6 +339,10 @@ export function WikiView({ repoId, repos, eventLog }: {
               pageKey={activePage}
               pages={detail.pages}
               onNavigate={setActivePage}
+              findText={findText}
+              findOpen={findOpen}
+              onFindOpenChange={setFindOpen}
+              onFindTextChange={setFindText}
             />
           ) : (
             <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-12 text-center">
@@ -579,8 +591,10 @@ function QuotaCountdown({ resumeAt }: { resumeAt: string }) {
   );
 }
 
-function PageReader({ repoId, pageKey, pages, onNavigate }: {
+function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, onFindOpenChange, onFindTextChange }: {
   repoId: number; pageKey: string; pages: PageMeta[]; onNavigate: (key: string) => void;
+  findText: string; findOpen: boolean;
+  onFindOpenChange: (v: boolean) => void; onFindTextChange: (v: string) => void;
 }) {
   const { t } = useTranslation();
   const [md, setMd] = useState<string | null>(null);
@@ -668,7 +682,22 @@ function PageReader({ repoId, pageKey, pages, onNavigate }: {
                 </ul>
               )}
             </details>
-            <div className="flex shrink-0 gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
+              {findOpen && (
+                <Input
+                  value={findText}
+                  onChange={(e) => onFindTextChange(e.target.value)}
+                  placeholder={t("wiki.findPlaceholder")}
+                  className="h-7 w-36 text-xs"
+                  autoFocus
+                />
+              )}
+              <Button variant="outline" size="sm" onClick={() => {
+                onFindOpenChange(!findOpen);
+                if (findOpen) onFindTextChange("");
+              }}>
+                <Search className="size-3.5" />{t("wiki.find")}
+              </Button>
               <Button variant="outline" size="sm" onClick={() => void copy()}>
                 <Copy />{copied ? t("wiki.copied") : t("wiki.copyPage")}
               </Button>
@@ -677,7 +706,7 @@ function PageReader({ repoId, pageKey, pages, onNavigate }: {
               </Button>
             </div>
           </div>
-          <Markdown text={md} repoId={repoId} />
+          <Markdown text={md} repoId={repoId} findText={findText} />
           <div className="mt-10 flex items-center justify-between gap-3 border-t pt-4 text-xs">
             {prev ? (
               <button className="cursor-pointer text-primary hover:underline" onClick={() => onNavigate(prev.page_key)}>
