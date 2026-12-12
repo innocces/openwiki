@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
-  Bot, ChevronDown, ChevronRight, Coins, Copy, Download, RefreshCw, Sparkles, Terminal,
+  Bot, ChevronDown, ChevronRight, Coins, Copy, Download, RefreshCw, Search, Sparkles, Terminal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
