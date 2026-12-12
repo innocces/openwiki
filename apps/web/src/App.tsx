@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import {
   CircleAlert, CircleCheck, CircleDashed, CircleMinus,
-  Cpu, Database, Download, FolderPlus, Globe, Library, Lock, Palette, RefreshCw, Scale, Search, Trash2, Wrench,
+  Cpu, Database, Download, FolderPlus, Globe, Library, Lock, MessageSquare, Palette, RefreshCw, Scale, Search, Trash2, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -19,6 +19,7 @@ import { ModelsView } from "./views/ModelsView.tsx";
 import { SetupView } from "./views/SetupView.tsx";
 import { LicensesView } from "./views/LicensesView.tsx";
 import { ReposView } from "./views/ReposView.tsx";
+import { AskView } from "./views/AskView.tsx";
 import { AddRepoDialog } from "./views/AddRepoDialog.tsx";
 import { checkForUpdate, downloadAndInstall, type UpdateInfo, type DownloadProgress } from "./updater.ts";
 import { isDesktop } from "./env.ts";
@@ -32,6 +33,7 @@ declare const __BUILD_DATE__: string;
 export type View =
   | { kind: "wiki"; repoId: number }
   | { kind: "search" }
+  | { kind: "ask" }
   | { kind: "models" }
   | { kind: "repos" }
   | { kind: "setup" }
@@ -242,6 +244,7 @@ export function App() {
           <div className="px-1 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">{t("sidebar.tools")}</div>
           <div className="space-y-1 pb-3">
             {navBtn({ kind: "search" }, <Search className="size-4" />, t("sidebar.search"))}
+            {navBtn({ kind: "ask" }, <MessageSquare className="size-4" />, t("sidebar.ask"))}
             {navBtn({ kind: "models" }, <Cpu className="size-4" />, t("sidebar.models"))}
             {navBtn({ kind: "repos" }, <Database className="size-4" />, t("sidebar.repos"))}
             {navBtn({ kind: "setup" }, <Wrench className="size-4" />, t("sidebar.setup"))}
@@ -291,6 +294,7 @@ export function App() {
       <main className="h-screen flex-1 overflow-y-auto">
         {view.kind === "wiki" && <WikiView repoId={view.repoId} repos={repos} eventLog={eventLog} />}
         {view.kind === "search" && <SearchView repos={repos} />}
+        {view.kind === "ask" && <AskView repos={repos} />}
         {view.kind === "models" && <ModelsView />}
         {view.kind === "repos" && (
           <ReposView
