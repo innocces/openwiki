@@ -71,7 +71,15 @@ jobs:
 
       # 四个平台并行构建，显式安装依赖避免 nodeModulesDir auto 并发竞态导致偶发失败
       - name: Install deps
-        run: deno install
+        shell: bash
+        run: |
+          # 四个平台并行安装依赖偶发网络波动，重试 3 次
+          for i in 1 2 3; do
+            if deno install; then exit 0; fi
+            echo "deno install failed (attempt $i), retrying..."
+            sleep 10
+          done
+          exit 1
 
       - name: Build web UI
         run: deno task web:build
