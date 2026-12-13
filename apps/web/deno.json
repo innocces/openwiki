@@ -2,9 +2,9 @@
   "name": "@openwiki/web",
   "version": "0.2.0",
   "tasks": {
-    "dev": "deno run -A npm:vite@^6.3.5 --port 5173 --strictPort",
-    "build": "deno run -A npm:vite@^6.3.5 build",
-    "preview": "deno run -A npm:vite@^6.3.5 preview"
+    "dev": "deno run -A npm:vite --port 5173 --strictPort",
+    "build": "deno run -A npm:vite build",
+    "preview": "deno run -A npm:vite preview"
   },
   "compilerOptions": {
     "lib": [
@@ -19,9 +19,9 @@
   "imports": {
     "react": "npm:react@^19.3.1",
     "react-dom/client": "npm:react-dom@^19.3.1/client",
-    "marked": "npm:marked@^15.0.12",
-    "mermaid": "npm:mermaid@^11.17.2",
-    "shiki": "npm:shiki@^3.23.0",
+    "marked": "npm:marked@^18.4.1",
+    "mermaid": "npm:mermaid@^12.4.1",
+    "shiki": "npm:shiki@^4.6.1",
     "lucide-react": "npm:lucide-react@^0.525.0",
     "sonner": "npm:sonner@^2.0.8",
     "class-variance-authority": "npm:class-variance-authority@^0.7.1",
@@ -38,12 +38,12 @@
     "@radix-ui/react-slot": "npm:@radix-ui/react-slot@^1.5.3",
     "@tailwindcss/vite": "npm:@tailwindcss/vite@^4.3.5",
     "tailwindcss": "npm:tailwindcss@^4.3.5",
-    "vite": "npm:vite@^6.4.6",
-    "i18next": "npm:i18next@^25.10.10",
-    "react-i18next": "npm:react-i18next@^15.7.4",
+    "vite": "npm:vite@^8.4.2",
+    "i18next": "npm:i18next@^27.2.12",
+    "react-i18next": "npm:react-i18next@^18.0.3",
     "@tauri-apps/plugin-http": "npm:@tauri-apps/plugin-http@^2.10.0",
-    "@tauri-apps/plugin-dialog": "npm:@tauri-apps/plugin-dialog@2.8.4",
-    "@tauri-apps/api": "npm:@tauri-apps/api@2.12.5",
+    "@tauri-apps/plugin-dialog": "npm:@tauri-apps/plugin-dialog@2.9.0",
+    "@tauri-apps/api": "npm:@tauri-apps/api@2.13.0",
     "@tauri-apps/plugin-updater": "npm:@tauri-apps/plugin-updater@^2.14.1",
     "@tauri-apps/plugin-process": "npm:@tauri-apps/plugin-process@^2.4.0"
   },
