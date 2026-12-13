@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1E1B4B"/>
+      <stop offset="0.5" stop-color="#312E81"/>
+      <stop offset="1" stop-color="#0F0A2E"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="50%" cy="46%" r="56%">
+      <stop offset="0" stop-color="#A78BFA" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cover" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4C1D95"/>
+      <stop offset="1" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FEF3C7"/>
+      <stop offset="1" stop-color="#DDD6FE"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FDE68A"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="232" fill="url(#aura)"/>
+
+  <!-- 魔法阵（书后方光环） -->
+  <g transform="translate(512 470)" stroke="url(#gold)" fill="none" opacity="0.7" filter="url(#glow)">
+    <circle r="298" stroke-width="5"/>
+    <circle r="266" stroke-width="2" stroke-dasharray="10 16"/>
+    <path d="M0 -298 L258 149 L-258 149 Z" stroke-width="3" opacity="0.5"/>
+    <path d="M0 298 L258 -149 L-258 -149 Z" stroke-width="3" opacity="0.5"/>
+  </g>
+
+  <!-- 魔法书 -->
+  <g transform="translate(512 568)">
+    <path d="M0 -162 C-80 -202 -200 -212 -300 -182 L-300 202 C-200 172 -80 182 0 222 Z" fill="url(#cover)" stroke="url(#gold)" stroke-width="6"/>
+    <path d="M0 -162 C80 -202 200 -212 300 -182 L300 202 C200 172 80 182 0 222 Z" fill="url(#cover)" stroke="url(#gold)" stroke-width="6"/>
+    <path d="M0 -142 C-75 -177 -190 -187 -275 -160 L275 172 C190 145 75 155 0 192 Z" fill="url(#page)"/>
+    <path d="M0 -142 C75 -177 190 -187 275 -160 L275 172 C190 145 75 155 0 192 Z" fill="url(#page)" opacity="0.95"/>
+    <g stroke="#7C3AED" stroke-width="8" stroke-linecap="round" opacity="0.48">
+      <path d="M-240 -92 H-90"/>
+      <path d="M-240 -42 H-130"/>
+      <path d="M90 -92 H240"/>
+      <path d="M90 -42 H180"/>
+    </g>
+    <path d="M0 -142 V192" stroke="#F59E0B" stroke-width="8" opacity="0.8"/>
+  </g>
+
+  <!-- 顶部知识星芒 -->
+  <g transform="translate(512 196)" filter="url(#glow)">
+    <path d="M0 -72 L16 -16 L72 0 L16 16 L0 72 L-16 16 L-72 0 L-16 -16 Z" fill="url(#gold)"/>
+    <circle r="12" fill="#FFFFFF"/>
+  </g>
+</svg>

@@ -36,7 +36,9 @@ const MCP_COMMANDS = {
 export function WikiView({ repoId, repos, eventLog }: {
   repoId: number; repos: Repo[]; eventLog: { time: string; text: string }[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language.toLowerCase().startsWith("zh") ? "zh" : "en";
+  const pageTitle = (p: PageMeta) => lang === "en" ? (p.title_en || p.title) : p.title;
   const [detail, setDetail] = useState<RepoDetail | null>(null);
   const [activePage, setActivePage] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -133,7 +135,7 @@ export function WikiView({ repoId, repos, eventLog }: {
         const ids = new Map(detail.pages.map((p) => [p.page_key, p.page_key.replace(/[^A-Za-z0-9_]/g, "_")]));
         const lines = ["flowchart TD"];
         for (const p of detail.pages) {
-          lines.push(`  ${ids.get(p.page_key)}["${String(p.title).replace(/"/g, "'")}"]`);
+          lines.push(`  ${ids.get(p.page_key)}["${String(pageTitle(p)).replace(/"/g, "'")}"]`);
         }
         for (const p of detail.pages) {
           if (p.parent_key && ids.has(p.parent_key)) {
@@ -158,7 +160,7 @@ export function WikiView({ repoId, repos, eventLog }: {
       } catch { /* 渲染失败时保留空容器 */ }
     })();
     return () => { cancelled = true; };
-  }, [showGraph, detail?.pages]);
+  }, [showGraph, detail?.pages, lang]);
 
   // 左右方向键翻页（不在输入框内时）
   useEffect(() => {
@@ -277,7 +279,7 @@ export function WikiView({ repoId, repos, eventLog }: {
                   {p.status === "done"
                     ? <CircleCheck className="size-3.5 shrink-0 text-primary/70" />
                     : <CircleDashed className="size-3.5 shrink-0" />}
-                  <span className="truncate">{p.title}</span>
+                  <span className="truncate">{pageTitle(p)}</span>
                 </button>
               );
               const renderPage = (p: PageMeta, depth: number): React.ReactNode => {
@@ -596,7 +598,8 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
   findText: string; findOpen: boolean;
   onFindOpenChange: (v: boolean) => void; onFindTextChange: (v: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language.toLowerCase().startsWith("zh") ? "zh" : "en";
   const [md, setMd] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -607,12 +610,12 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
     setError(null);
     setCopied(false);
     api<{ page: { title: string; content_md: string | null } }>(
-      `/api/repos/${repoId}/pages/${encodeURIComponent(pageKey)}`,
+      `/api/repos/${repoId}/pages/${encodeURIComponent(pageKey)}?lang=${lang}`,
     ).then((d) => {
       setTitle(d.page.title);
       setMd(d.page.content_md);
     }).catch((e) => setError((e as Error).message));
-  }, [repoId, pageKey]);
+  }, [repoId, pageKey, lang]);
 
   // 从正文标题生成页内目录（与 Markdown 组件生成的锚点 id 一致）
   const headings = useMemo(() => {
@@ -648,7 +651,9 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
 
   const exportAll = async () => {
     try {
-      const d = await api<{ markdown: string; filename: string }>(`/api/repos/${repoId}/export.md`);
+      const d = await api<{ markdown: string; filename: string }>(
+        `/api/repos/${repoId}/export.md?lang=${lang}`,
+      );
       const blob = new Blob([d.markdown], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -710,12 +715,12 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
           <div className="mt-10 flex items-center justify-between gap-3 border-t pt-4 text-xs">
             {prev ? (
               <button className="cursor-pointer text-primary hover:underline" onClick={() => onNavigate(prev.page_key)}>
-                ← {t("wiki.prevPage")}：{prev.title}
+                ← {t("wiki.prevPage")}：{lang === "en" ? (prev.title_en || prev.title) : prev.title}
               </button>
             ) : <span />}
             {next ? (
               <button className="cursor-pointer text-primary hover:underline" onClick={() => onNavigate(next.page_key)}>
-                {t("wiki.nextPage")}：{next.title} →
+                {t("wiki.nextPage")}：{lang === "en" ? (next.title_en || next.title) : next.title} →
               </button>
             ) : <span />}
           </div>

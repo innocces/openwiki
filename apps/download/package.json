@@ -1,0 +1,5 @@
+{
+  "name": "@openwiki/download",
+  "private": true,
+  "type": "module"
+}

@@ -49,6 +49,7 @@ export function Markdown({ text, repoId, findText }: { text: string; repoId?: nu
   const [themeTick, setThemeTick] = useState(0);
   const [filePreview, setFilePreview] = useState<{ path: string; content: string | null; error: string | null } | null>(null);
   const [symbol, setSymbol] = useState<{ name: string; snippet: string } | null>(null);
+  const [fileMode, setFileMode] = useState<"rendered" | "raw">("rendered");
 
   useEffect(() => subscribeTheme(() => setThemeTick((x) => x + 1)), []);
 
@@ -74,6 +75,7 @@ export function Markdown({ text, repoId, findText }: { text: string; repoId?: nu
   const openFile = async (path: string) => {
     setFilePreview({ path, content: null, error: null });
     setSymbol(null);
+    setFileMode("rendered");
     if (!repoId) return;
     try {
       const d = await api<{ content: string }>(`/api/repos/${repoId}/file?path=${encodeURIComponent(path)}`);
@@ -337,11 +339,23 @@ export function Markdown({ text, repoId, findText }: { text: string; repoId?: nu
               <pre className="max-h-40 overflow-auto rounded bg-muted p-2 font-mono text-[11px]">{symbol.snippet}</pre>
             </div>
           )}
+          {filePreview?.content && (
+            <div className="flex shrink-0 gap-1.5">
+              <Button size="sm" variant={fileMode === "rendered" ? "default" : "outline"} onClick={() => setFileMode("rendered")}>
+                {t("wiki.rendered")}
+              </Button>
+              <Button size="sm" variant={fileMode === "raw" ? "default" : "outline"} onClick={() => setFileMode("raw")}>
+                {t("wiki.raw")}
+              </Button>
+            </div>
+          )}
           <div className="min-h-0 flex-1 overflow-auto">
             {filePreview?.error ? (
               <p className="p-3 text-sm text-destructive">{filePreview.error}</p>
             ) : filePreview?.content ? (
-              <CodeBlock code={filePreview.content} lang={langFromPath(filePreview.path)} />
+              fileMode === "rendered" && /\.md$/i.test(filePreview.path)
+                ? <div className="wiki-prose p-4"><Markdown text={filePreview.content} /></div>
+                : <CodeBlock code={filePreview.content} lang={langFromPath(filePreview.path)} />
             ) : (
               <p className="p-3 text-sm text-muted-foreground">{t("wiki.loading")}</p>
             )}

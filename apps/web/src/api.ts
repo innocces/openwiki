@@ -93,9 +93,11 @@ export interface Repo {
 export interface PageMeta {
   page_key: string;
   title: string;
+  title_en?: string | null;
   parent_key: string | null;
   order_idx: number;
   summary: string | null;
+  summary_en?: string | null;
   status: string;
 }
 

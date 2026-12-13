@@ -16,7 +16,7 @@ interface Message { role: "user" | "assistant"; text: string; sources?: string[]
 const historyKey = (repoId: number) => `openwiki-ask-${repoId}`;
 
 export function AskView({ repos }: { repos: Repo[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [repoId, setRepoId] = useState<number>(repos[0]?.id ?? -1);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,7 +56,7 @@ export function AskView({ repos }: { repos: Repo[] }) {
       const d = await api<{ answer: string; sources: string[] }>("/api/qa", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ repoId, question: q }),
+        body: JSON.stringify({ repoId, question: q, lang: i18n.language.toLowerCase().startsWith("zh") ? "zh" : "en" }),
       });
       setMessages((prev) => [...prev, { role: "assistant", text: d.answer, sources: d.sources }]);
     } catch (e) {
