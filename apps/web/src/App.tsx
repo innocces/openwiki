@@ -252,11 +252,9 @@ export function App() {
           </div>
           <div className="pb-2">
             <Select value={currentLang()} onValueChange={(v) => setLang(v as Lang)}>
-              <SelectTrigger className="h-9 gap-2 text-xs" aria-label={t("lang.label")}>
-                <span className="flex items-center gap-2">
-                  <Globe className="size-3.5 shrink-0 text-muted-foreground" />
-                  <SelectValue />
-                </span>
+              <SelectTrigger className="h-9 w-full items-center gap-2 text-xs" aria-label={t("lang.label")}>
+                <Globe className="size-3.5 shrink-0 text-muted-foreground" />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {LANGS.map((l) => (

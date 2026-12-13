@@ -14,6 +14,8 @@ export interface Statement {
 
 export interface DbAdapter {
   readonly kind: "sqlite" | "d1" | "postgres";
+  /** 可供导出的本地 SQLite 文件（远端后端为镜像文件） */
+  readonly filePath: string;
   prepare(sql: string): Statement;
   exec(sql: string): void;
   /** 后端是否原生支持 SQLite 特定语法（json_extract / datetime('now') / FTS5） */

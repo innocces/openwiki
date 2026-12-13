@@ -137,6 +137,10 @@ const zhCN = {
     send: "发送",
   },
   repos: {
+    exportDb: "导出数据库",
+    exporting: "导出中…",
+    exported: "数据库已导出",
+    exportFailed: "导出失败：{{msg}}",
     title: "知识库管理",
     subtitle: "查看、锁定或删除已生成的知识库。锁定后不可删除或重新生成。",
     name: "名称",
@@ -393,6 +397,10 @@ const en = {
     send: "Send",
   },
   repos: {
+    exportDb: "Export database",
+    exporting: "Exporting…",
+    exported: "Database exported",
+    exportFailed: "Export failed: {{msg}}",
     title: "Knowledge bases",
     subtitle: "View, lock or delete generated knowledge bases. Locked ones cannot be deleted or regenerated.",
     name: "Name",

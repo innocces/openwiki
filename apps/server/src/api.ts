@@ -1,6 +1,7 @@
 // HTTP API + SSE。所有 UI 交互都走这里；SSE 推送任务进度（简报第 10 条）。
-import { resolve } from "@std/path";
-import { db, touch } from "./db.ts";
+import { join, resolve } from "@std/path";
+import { DatabaseSync } from "node:sqlite";
+import { cfg, db, touch } from "./db.ts";
 import { subscribe, publish } from "./events.ts";
 import { searchRepo } from "./search.ts";
 import { answerQuestion } from "./pipeline/llmtask.ts";
@@ -157,6 +158,31 @@ export async function handle(req: Request): Promise<Response> {
       db().prepare("DELETE FROM wiki_page WHERE repo_id=?").run(id);
       db().prepare("DELETE FROM repo WHERE id=?").run(id);
       return json({ ok: true });
+    }
+
+    // ---------- 导出完整 SQLite 数据库（外部工具可直接打开） ----------
+    if (path === "/api/export-db" && method === "GET") {
+      const dir = join(cfg().dataDir, "exports");
+      await Deno.mkdir(dir, { recursive: true });
+      const filename = `openwiki-${new Date().toISOString().slice(0, 10)}.db`;
+      const out = join(dir, filename);
+      // VACUUM INTO 生成一致、无 WAL 依赖的独立副本
+      const src = new DatabaseSync(db().filePath, { readOnly: true });
+      try {
+        src.exec(`VACUUM INTO '${out.replace(/'/g, "''")}'`);
+      } finally {
+        src.close();
+      }
+      const bytes = (await Deno.stat(out)).size;
+      if (url.searchParams.get("raw") === "1") {
+        return new Response(await Deno.readFile(out), {
+          headers: {
+            "content-type": "application/octet-stream",
+            "content-disposition": `attachment; filename="${filename}"`,
+          },
+        });
+      }
+      return json({ path: out, filename, bytes });
     }
 
     // ---------- export whole wiki as one Markdown file ----------

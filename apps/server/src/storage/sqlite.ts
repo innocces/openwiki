@@ -5,9 +5,11 @@ import type { DbAdapter, Statement, QueryResult } from "./adapter.ts";
 export class SqliteAdapter implements DbAdapter {
   readonly kind = "sqlite" as const;
   readonly sqliteDialect = true;
+  readonly filePath: string;
   private conn: DatabaseSync;
 
   constructor(path: string) {
+    this.filePath = path;
     this.conn = new DatabaseSync(path);
     this.conn.exec("PRAGMA journal_mode = WAL;");
   }

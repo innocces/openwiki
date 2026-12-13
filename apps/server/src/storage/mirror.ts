@@ -6,11 +6,13 @@ import type { DbAdapter, Statement, QueryResult } from "./adapter.ts";
 export abstract class MirrorAdapter implements DbAdapter {
   abstract readonly kind: "d1" | "postgres";
   readonly sqliteDialect = true;
+  readonly filePath: string;
   protected local: DatabaseSync;
   protected dirty = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(localPath: string, protected readonly tables: string[]) {
+    this.filePath = localPath;
     this.local = new DatabaseSync(localPath);
     this.local.exec("PRAGMA journal_mode = WAL;");
   }

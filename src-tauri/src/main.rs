@@ -39,6 +39,12 @@ async fn ow_fetch(req: OwFetchRequest) -> Result<OwFetchResponse, String> {
     Ok(OwFetchResponse { status, body: text })
 }
 
+/// 把后端导出的数据库/文件复制到用户在原生保存对话框中选定的位置。
+#[tauri::command]
+fn ow_copy_file(from: String, to: String) -> Result<u64, String> {
+    std::fs::copy(&from, &to).map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
@@ -78,7 +84,7 @@ fn main() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![ow_fetch])
+        .invoke_handler(tauri::generate_handler![ow_fetch, ow_copy_file])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

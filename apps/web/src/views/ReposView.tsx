@@ -1,8 +1,10 @@
 // 知识库管理：列出全部知识库，支持锁定/解锁与删除。
 import { useState } from "react";
-import { BookOpenText, Lock, LockOpen, Trash2 } from "lucide-react";
+import { BookOpenText, Database, Lock, LockOpen, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import { invoke } from "@tauri-apps/api/core";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { api, type Repo } from "../api.ts";
 import { RepoStatusBadge } from "../App.tsx";
 import { Badge } from "../components/ui/badge.tsx";
@@ -21,6 +23,31 @@ export function ReposView({ repos, onChanged, onOpen, onDeleted }: {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<Repo | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const exportDb = async () => {
+    setExporting(true);
+    try {
+      const d = await api<{ path: string; filename: string; bytes: number }>("/api/export-db");
+      const isDesktop = location.protocol.startsWith("tauri") || location.protocol === "asset:";
+      if (isDesktop) {
+        const dest = await saveDialog({ defaultPath: d.filename, filters: [{ name: "SQLite", extensions: ["db"] }] });
+        if (!dest) return;
+        await invoke("ow_copy_file", { from: d.path, to: dest });
+      } else {
+        // 浏览器开发模式：直接用同名导出文件触发下载
+        const a = document.createElement("a");
+        a.href = `/api/export-db?raw=1`;
+        a.download = d.filename;
+        a.click();
+      }
+      toast.success(t("repos.exported"), { description: d.filename });
+    } catch (e) {
+      toast.error(t("repos.exportFailed", { msg: (e as Error).message }));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const toggleLock = async (repo: Repo) => {
     setBusyId(repo.id);
@@ -56,8 +83,15 @@ export function ReposView({ repos, onChanged, onOpen, onDeleted }: {
 
   return (
     <div className="mx-auto max-w-4xl px-10 py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">{t("repos.title")}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{t("repos.subtitle")}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">{t("repos.title")}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{t("repos.subtitle")}</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => void exportDb()} disabled={exporting} className="shrink-0">
+          <Database className="size-3.5" />{exporting ? t("repos.exporting") : t("repos.exportDb")}
+        </Button>
+      </div>
 
       {repos.length === 0 ? (
         <div className="mt-10 flex flex-col items-center gap-2 rounded-xl border border-dashed py-12 text-center text-muted-foreground">
