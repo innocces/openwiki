@@ -34,14 +34,14 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 
 | | |
 |---|---|
-| ![Wiki reader](docs/screenshots/wiki-reader.png) | ![Add repository](docs/screenshots/add-repo.png) |
-| *Wiki reader: TOC · Mermaid diagrams · shiki highlighting* | *Add repository: local dir / remote URL · model picker* |
-| ![Models](docs/screenshots/models.png) | ![Search](docs/screenshots/search.png) |
-| *Models: free-model list with transparent scoring* | *Local full-text search (offline)* |
-| ![Environment](docs/screenshots/setup.png) | ![Legal](docs/screenshots/licenses.png) |
-| *Environment: guided install with China-mirror option* | *Legal: licenses · disclaimers · privacy notices* |
-| ![Knowledge bases](docs/screenshots/repos.png) | |
-| *Knowledge bases: lock / unlock · delete protection* | |
+| ![Wiki reader](docs/screenshots/wiki-reader.png) | ![Ask](docs/screenshots/ask.png) |
+| *Wiki reader: TOC · Mermaid · bilingual body · in-page find* | *Ask: grounded answers with sources and persisted history* |
+| ![Add repository](docs/screenshots/add-repo.png) | ![Models](docs/screenshots/models.png) |
+| *Add repository: native folder picker / remote URL · model picker* | *Models: free-model list with transparent scoring* |
+| ![Search](docs/screenshots/search.png) | ![Environment](docs/screenshots/setup.png) |
+| *Local full-text search (offline · highlighted hits)* | *Environment: guided install with China-mirror option* |
+| ![Knowledge bases](docs/screenshots/repos.png) | ![Legal](docs/screenshots/licenses.png) |
+| *Knowledge bases: lock / unlock · delete protection · DB export* | *Legal: licenses · disclaimers · privacy notices* |
 
 Download page (Cloudflare Workers, built with TanStack Start + shadcn/ui + Tailwind v4 via `deno task download:build`):
 

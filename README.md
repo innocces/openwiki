@@ -39,14 +39,14 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 
 | | |
 |---|---|
-| ![Wiki 阅读器](docs/screenshots/wiki-reader.png) | ![引入仓库](docs/screenshots/add-repo.png) |
-| *Wiki 阅读器：目录树 · Mermaid 图 · shiki 代码高亮* | *引入仓库：本地目录 / 远程 URL · 模型选择* |
-| ![模型管理](docs/screenshots/models.png) | ![检索](docs/screenshots/search.png) |
-| *模型管理：免费模型清单 · 透明评分依据* | *本地全文检索（离线可用）* |
-| ![环境检测](docs/screenshots/setup.png) | ![法律信息](docs/screenshots/licenses.png) |
-| *环境检测：缺失说明 + 引导安装（支持国内镜像）* | *法律信息：许可 · 免责 · 隐私提示* |
-| ![知识库管理](docs/screenshots/repos.png) | |
-| *知识库管理：锁定 / 解锁 · 删除保护* | |
+| ![Wiki 阅读器](docs/screenshots/wiki-reader.png) | ![知识库问答](docs/screenshots/ask.png) |
+| *Wiki 阅读器：目录树 · Mermaid 图 · 双语正文 · 页内查找* | *知识库问答：选库提问 · 引用来源 · 历史持久化* |
+| ![引入仓库](docs/screenshots/add-repo.png) | ![模型管理](docs/screenshots/models.png) |
+| *引入仓库：原生目录选择 / 远程 URL · 模型选择* | *模型管理：免费模型清单 · 透明评分依据* |
+| ![检索](docs/screenshots/search.png) | ![环境检测](docs/screenshots/setup.png) |
+| *本地全文检索（离线可用 · 关键词高亮）* | *环境检测：缺失说明 + 引导安装（支持国内镜像）* |
+| ![知识库管理](docs/screenshots/repos.png) | ![法律信息](docs/screenshots/licenses.png) |
+| *知识库管理：锁定 / 解锁 · 删除保护 · 导出数据库* | *法律信息：许可 · 免责 · 隐私提示* |
 
 下载页（Cloudflare Workers，TanStack Start + shadcn/ui + Tailwind v4，`deno task download:build` 构建）：
 
