@@ -8,7 +8,7 @@ import { start as schedulerStart, stop as schedulerStop } from "./src/scheduler.
 let config: Config;
 try {
   config = await loadConfig();
-  initDb(config);
+  await initDb(config);
 } catch (e) {
   console.error("[boot] 初始化失败", e);
   Deno.exit(1);

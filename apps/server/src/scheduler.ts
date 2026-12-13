@@ -169,12 +169,12 @@ async function dispatchStep(job: JobRow, step: StepRow, onEvent: NonNullable<Run
             w.title === plan.title || w.path.includes(plan.key) || plan.title.includes(w.title)
           )?.content ?? null
         : null;
-      const md = await generatePage(job.model!, repo.name, plan, files, parents, existingOriginal, onEvent);
+      const content = await generatePage(job.model!, repo.name, plan, files, parents, existingOriginal, onEvent);
       db().prepare(
-        "UPDATE wiki_page SET content_md=?, status='done', updated_at=datetime('now') WHERE repo_id=? AND page_key=?",
-      ).run(md, repo.id, plan.key);
+        "UPDATE wiki_page SET content_md=?, content_md_en=?, status='done', updated_at=datetime('now') WHERE repo_id=? AND page_key=?",
+      ).run(content.zh, content.en, repo.id, plan.key);
       publish({ type: "page:update", repoId: repo.id, pageKey: plan.key, status: "done" });
-      return JSON.stringify({ chars: md.length });
+      return JSON.stringify({ chars: content.zh.length, charsEn: content.en.length });
     }
     case "index": {
       const ingest = JSON.parse(stepOutput(job.id, "ingest")) as IngestLike;
@@ -236,15 +236,15 @@ function persistPlans(repoId: number, jobId: number, plans: PagePlan[]) {
   const d = db();
   d.prepare("DELETE FROM wiki_page WHERE repo_id=? AND status='planned'").run(repoId);
   const ins = d.prepare(`
-    INSERT INTO wiki_page(repo_id, page_key, title, parent_key, order_idx, summary, file_refs, status)
-    VALUES(?,?,?,?,?,?,?, 'planned')
+    INSERT INTO wiki_page(repo_id, page_key, title, title_en, parent_key, order_idx, summary, summary_en, file_refs, status)
+    VALUES(?,?,?,?,?,?,?,?,?, 'planned')
     ON CONFLICT(repo_id, page_key) DO UPDATE SET
-      title=excluded.title, parent_key=excluded.parent_key, order_idx=excluded.order_idx,
-      summary=excluded.summary, file_refs=excluded.file_refs, updated_at=datetime('now')
+      title=excluded.title, title_en=excluded.title_en, parent_key=excluded.parent_key, order_idx=excluded.order_idx,
+      summary=excluded.summary, summary_en=excluded.summary_en, file_refs=excluded.file_refs, updated_at=datetime('now')
   `);
   let seq = 0;
   plans.forEach((p, i) => {
-    ins.run(repoId, p.key, p.title, p.parent_key, i, p.summary, JSON.stringify(p.file_refs));
+    ins.run(repoId, p.key, p.title, p.title_en ?? p.title, p.parent_key, i, p.summary, p.summary_en ?? p.summary, JSON.stringify(p.file_refs));
     // 已完成的页面不重建步骤（断点续跑：重跑 structure 不重复烧额度）
     const existing = d.prepare(
       "SELECT status FROM wiki_page WHERE repo_id=? AND page_key=?",

@@ -67,7 +67,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.14",
+        app: "openwiki-server", version: "0.1.15",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -122,7 +122,7 @@ export async function handle(req: Request): Promise<Response> {
     if (repoMatch && method === "GET") {
       const repo = db().prepare("SELECT * FROM repo WHERE id=?").get(Number(repoMatch[1]));
       if (!repo) return json({ error: "not found" }, 404);
-      const pages = db().prepare("SELECT page_key, title, parent_key, order_idx, summary, status FROM wiki_page WHERE repo_id=? ORDER BY order_idx")
+      const pages = db().prepare("SELECT page_key, title, title_en, parent_key, order_idx, summary, summary_en, status FROM wiki_page WHERE repo_id=? ORDER BY order_idx")
         .all(Number(repoMatch[1]));
       const jobs = db().prepare("SELECT * FROM job WHERE repo_id=? ORDER BY id DESC").all(Number(repoMatch[1]));
       return json({ repo, pages, jobs });
@@ -165,8 +165,11 @@ export async function handle(req: Request): Promise<Response> {
       const repoId = Number(exportMatch[1]);
       const repo = db().prepare("SELECT name FROM repo WHERE id=?").get(repoId) as { name: string } | undefined;
       if (!repo) return json({ error: "not found" }, 404);
+      const cols = url.searchParams.get("lang") === "en"
+        ? "COALESCE(title_en, title) AS title, COALESCE(content_md_en, content_md) AS content_md"
+        : "title, content_md";
       const pages = db().prepare(
-        "SELECT title, content_md FROM wiki_page WHERE repo_id=? AND status='done' ORDER BY order_idx",
+        `SELECT ${cols} FROM wiki_page WHERE repo_id=? AND status='done' ORDER BY order_idx`,
       ).all(repoId) as { title: string; content_md: string | null }[];
       const md = `# ${repo.name} · Wiki\n\n` + pages.map((p) => `## ${p.title}\n\n${p.content_md ?? ""}`).join("\n\n---\n\n");
       const safeName = repo.name.replace(/[^\w\u4e00-\u9fa5-]/g, "_");
@@ -197,8 +200,20 @@ export async function handle(req: Request): Promise<Response> {
     const pageMatch = path.match(/^\/api\/repos\/(\d+)\/pages\/(.+)$/);
     if (pageMatch && method === "GET") {
       const p = db().prepare("SELECT * FROM wiki_page WHERE repo_id=? AND page_key=?")
-        .get(Number(pageMatch[1]), decodeURIComponent(pageMatch[2]));
+        .get(Number(pageMatch[1]), decodeURIComponent(pageMatch[2])) as Record<string, unknown> | undefined;
       if (!p) return json({ error: "not found" }, 404);
+      // 双语：英文存在且请求 en 时切换到英文版本，否则回退中文
+      const lang = url.searchParams.get("lang");
+      if (lang === "en") {
+        return json({
+          page: {
+            ...p,
+            title: p.title_en || p.title,
+            summary: p.summary_en || p.summary,
+            content_md: p.content_md_en || p.content_md,
+          },
+        });
+      }
       return json({ page: p });
     }
 
@@ -211,7 +226,9 @@ export async function handle(req: Request): Promise<Response> {
       return json({ hits: hits.map((h) => ({ path: h.path, content: h.content.slice(0, 800), score: h.score })) });
     }
     if (path === "/api/qa" && method === "POST") {
-      const { repoId, question, model } = await req.json() as { repoId: number; question: string; model?: string };
+      const { repoId, question, model, lang } = await req.json() as {
+        repoId: number; question: string; model?: string; lang?: "zh" | "en";
+      };
       if (!repoId || !question?.trim()) return json({ error: "repoId 与 question 必填" }, 400);
       const repo = db().prepare("SELECT name FROM repo WHERE id=?").get(repoId) as { name: string } | undefined;
       if (!repo) return json({ error: "repo not found" }, 404);
@@ -219,7 +236,7 @@ export async function handle(req: Request): Promise<Response> {
       const ctx = hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n");
       const m = model || getSetting("recommended_model") || "";
       if (!m) return json({ error: "无可用模型" }, 400);
-      const answer = await answerQuestion(m, repo.name, question, ctx);
+      const answer = await answerQuestion(m, repo.name, question, ctx, lang === "en" ? "en" : "zh");
       return json({ answer, sources: hits.map((h) => h.path) });
     }
 

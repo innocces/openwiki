@@ -221,6 +221,11 @@ export async function runTask(opts: RunTaskOptions): Promise<RunTaskResult> {
       result = await runViaApi(base, opts);
     }
   }
+  // CLI/API 返回失败时绝不把错误文本当作正文交给上层（否则会把 JSON 错误写进 wiki 页面）。
+  // 抛出的文案会经 classifyError 分类：额度耗尽 → waiting_quota，模型失效 → needs_attention。
+  if (!result.ok) {
+    throw new Error((result.text || result.raw || "LLM 执行失败").slice(0, 1200));
+  }
   if (result.usage) opts.onEvent?.({ kind: "usage", text: "", usage: result.usage });
   return result;
 }
@@ -362,6 +367,16 @@ async function runViaCli(opts: RunTaskOptions): Promise<RunTaskResult> {
   const events: unknown[] = [];
   for (const line of stdout.split("\n")) {
     try { events.push(JSON.parse(line)); } catch { /* 非 JSON 行忽略 */ }
+  }
+  // opencode --format json 在额度耗尽时输出 type=error 事件而非正文；必须显式抛出，
+  // 否则 parseCliJsonOutput 回退到原始 stdout，把错误 JSON 当成页面正文。
+  const errorEvent = events.find((e) =>
+    e && typeof e === "object" && (e as Record<string, unknown>).type === "error"
+  ) as { error?: string | { message?: string } } | undefined;
+  if (errorEvent) {
+    const e = errorEvent.error;
+    const msg = typeof e === "string" ? e : (e?.message ?? "opencode error");
+    throw new Error(`opencode: ${msg}`);
   }
   const usage = extractUsage(events);
   if (!out.success && !text) {

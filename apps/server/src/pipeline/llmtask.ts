@@ -5,10 +5,15 @@ import { runTask, type RunTaskOptions } from "../llm/opencode.ts";
 export interface PagePlan {
   key: string; // 稳定标识，如 "architecture-overview"
   title: string;
+  title_en?: string;
   parent_key: string | null;
   summary: string;
+  summary_en?: string;
   file_refs: string[];
 }
+
+/** 一页的中英双语文案 */
+export interface PageContent { zh: string; en: string }
 
 export interface ExistingWikiPage { path: string; title: string; content: string }
 
@@ -41,9 +46,9 @@ ${enhanceBlock}
 
 要求：
 1. 6~14 个页面，覆盖：总体介绍/架构概览/核心模块/数据流/关键机制/部署或使用。
-2. 每个 page 含：key(kebab-case 稳定标识)、title、parent_key(顶级页为 null)、summary(一句话概括该页讲什么)、file_refs(该页应引用的仓库文件相对路径数组，来自文件树，最多 12 个)。
+2. 每个 page 含：key(kebab-case 稳定标识)、title(中文)、title_en(英文)、parent_key(顶级页为 null)、summary(中文一句话概括)、summary_en(英文一句话概括)、file_refs(该页应引用的仓库文件相对路径数组，来自文件树，最多 12 个)。
 3. 只输出 JSON，不要任何其他文字。格式：
-{"pages":[{"key":"...","title":"...","parent_key":null,"summary":"...","file_refs":["..."]}]}
+{"pages":[{"key":"...","title":"中文标题","title_en":"English title","parent_key":null,"summary":"中文概要","summary_en":"English summary","file_refs":["..."]}]}
 
 文件树：
 \`\`\`
@@ -80,8 +85,10 @@ function parsePlansJson(text: string): PagePlan[] {
       .map((p: Record<string, unknown>) => ({
         key: String(p.key),
         title: String(p.title),
+        title_en: p.title_en ? String(p.title_en) : String(p.title),
         parent_key: p.parent_key === null || p.parent_key === undefined ? null : String(p.parent_key),
         summary: String(p.summary ?? ""),
+        summary_en: p.summary_en ? String(p.summary_en) : String(p.summary ?? ""),
         file_refs: Array.isArray(p.file_refs) ? p.file_refs.map(String).slice(0, 12) : [],
       }));
   } catch {
@@ -97,7 +104,7 @@ export async function generatePage(
   parentSummaries: string[],
   existingOriginal: string | null = null,
   onEvent?: RunTaskOptions["onEvent"],
-): Promise<string> {
+): Promise<PageContent> {
   const prompt = `你是技术文档作者，为仓库「${repoName}」撰写 wiki 页面。
 
 ## 本页信息
@@ -116,16 +123,28 @@ ${existingOriginal}
 
 ## 要求
 1. 在原文基础上升级完善，不要推倒重来。` : "## 要求\n1. 输出全新的页面正文。"}
-2. 输出 Markdown，中文撰写，代码/标识符保留原文。
+2. 输出 Markdown，**分别提供中文与英文两个版本**，代码/标识符保留原文。
 3. 用 Mermaid 图解释至少一处流程或结构（\`\`\`mermaid 代码块）。
 4. 引用源码时给出文件路径。
 5. 篇幅 400~1200 字，不臆造不存在的文件或函数。
-6. 直接输出正文，不要额外解说。`;
+6. 先输出中文正文，再输出英文正文，严格用下面的标记分隔，不要输出任何额外解说：
+<<<ZH>>>
+（中文 Markdown 正文）
+<<<EN>>>
+（English Markdown body）
+<<<END>>>`;
 
   const r = await runTask({ model, prompt, onEvent });
-  const md = stripFakePrefix(r.text);
-  if (md.length < 50) throw new Error(`页面生成输出过短（${md.length} 字符）`);
-  return md;
+  return parsePageContent(stripFakePrefix(r.text));
+}
+
+function parsePageContent(text: string): PageContent {
+  const zhMatch = /<<<ZH>>>\s*([\s\S]*?)<<<EN>>>/.exec(text);
+  const enMatch = /<<<EN>>>\s*([\s\S]*?)(?:<<<END>>>|$)/.exec(text);
+  const zh = (zhMatch?.[1] ?? text).trim();
+  const en = (enMatch?.[1] ?? "").trim();
+  if (zh.length < 50) throw new Error(`页面生成输出过短（${zh.length} 字符）`);
+  return { zh, en: en.length >= 50 ? en : "" };
 }
 
 export async function answerQuestion(
@@ -133,10 +152,13 @@ export async function answerQuestion(
   repoName: string,
   question: string,
   contextChunks: string,
+  lang: "zh" | "en" = "zh",
   onEvent?: RunTaskOptions["onEvent"],
 ): Promise<string> {
   const prompt = `基于以下从仓库「${repoName}」检索到的源码片段回答问题。
-只依据给出内容作答，内容不足时明确说明。引用来源时给出文件路径。用中文回答。
+只依据给出内容作答，内容不足时明确说明。引用来源时给出文件路径。${
+    lang === "en" ? "Answer in English." : "用中文回答。"
+  }
 
 ## 检索片段
 ${contextChunks.slice(0, 40_000)}

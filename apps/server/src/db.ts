@@ -1,9 +1,9 @@
 // SQLite 持久层（node:sqlite，FTS5 全文索引）。
 // 设计要点：job/job_step 全量落库 —— 进程崩溃与额度暂停共用同一套 checkpoint，恢复即续跑。
-import { DatabaseSync } from "node:sqlite";
 import { loadConfig, type Config } from "./config.ts";
+import { createAdapter, type DbAdapter } from "./storage/index.ts";
 
-let _db: DatabaseSync | null = null;
+let _db: DbAdapter | null = null;
 let _cfg: Config | null = null;
 
 export function cfg(): Config {
@@ -11,10 +11,9 @@ export function cfg(): Config {
   return _cfg;
 }
 
-export function initDb(config: Config): DatabaseSync {
+export async function initDb(config: Config): Promise<DbAdapter> {
   _cfg = config;
-  _db = new DatabaseSync(config.dbPath);
-  _db.exec("PRAGMA journal_mode = WAL;");
+  _db = await createAdapter(config);
   _db.exec(SCHEMA);
   try {
     _db.exec("ALTER TABLE job ADD COLUMN enhance INTEGER NOT NULL DEFAULT 0");
@@ -22,10 +21,16 @@ export function initDb(config: Config): DatabaseSync {
   try {
     _db.exec("ALTER TABLE repo ADD COLUMN locked INTEGER NOT NULL DEFAULT 0");
   } catch { /* 列已存在 */ }
+  // 双语 wiki：页面标题/概要/正文各保留中英两个版本
+  for (const col of ["title_en", "summary_en", "content_md_en"]) {
+    try {
+      _db.exec(`ALTER TABLE wiki_page ADD COLUMN ${col} TEXT`);
+    } catch { /* 列已存在 */ }
+  }
   return _db;
 }
 
-export function db(): DatabaseSync {
+export function db(): DbAdapter {
   if (!_db) throw new Error("db not initialized");
   return _db;
 }

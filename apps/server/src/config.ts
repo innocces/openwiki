@@ -13,6 +13,14 @@ export interface Config {
   modelPollIntervalMs: number;
   /** 额度重置锚点：免费档每日 00:00 UTC（社区交叉验证） */
   quotaResetUtcHour: number;
+  /** 持久化后端 */
+  dbBackend: "sqlite" | "d1" | "postgres";
+  /** Cloudflare D1 */
+  d1AccountId?: string;
+  d1DatabaseId?: string;
+  d1Token?: string;
+  /** PostgreSQL 连接串 */
+  pgConnectionString?: string;
 }
 
 function defaultDataDir(): string {
@@ -34,5 +42,10 @@ export async function loadConfig(): Promise<Config> {
     modelPollIntervalMs:
       Number(Deno.env.get("OPENWIKI_MODEL_POLL_MS") ?? 6 * 60 * 60 * 1000),
     quotaResetUtcHour: 0,
+    dbBackend: (Deno.env.get("OPENWIKI_DB_BACKEND") as Config["dbBackend"]) || "sqlite",
+    d1AccountId: Deno.env.get("OPENWIKI_D1_ACCOUNT_ID"),
+    d1DatabaseId: Deno.env.get("OPENWIKI_D1_DATABASE_ID"),
+    d1Token: Deno.env.get("OPENWIKI_D1_TOKEN"),
+    pgConnectionString: Deno.env.get("OPENWIKI_PG_URL"),
   };
 }
