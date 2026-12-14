@@ -95,6 +95,18 @@ jobs:
         env:
           TARGET_TRIPLE: ${{ contains(matrix.args, 'aarch64') && 'aarch64-apple-darwin' || (contains(matrix.args, 'x86_64-apple-darwin') && 'x86_64-apple-darwin' || '') }}
 
+      - name: Diagnose release environment
+        shell: bash
+        env:
+          SIGN_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          SIGN_PW: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          echo "tauri cli: $(npx --yes @tauri-apps/cli --version)"
+          echo "signing key present: $([ -n "$SIGN_KEY" ] && echo yes || echo no)"
+          echo "signing password present: $([ -n "$SIGN_PW" ] && echo yes || echo no)"
+          echo "tauri rust crate: $(grep -A1 '^name = \"tauri\"' src-tauri/Cargo.lock | grep version | head -1)"
+          echo "sidecar: $(ls -1 src-tauri/openwiki-server-* 2>/dev/null | head -1)"
+
       - name: Build & release
         uses: tauri-apps/tauri-action@v0
         env:
