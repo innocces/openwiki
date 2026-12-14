@@ -95,15 +95,21 @@ jobs:
         env:
           TARGET_TRIPLE: ${{ contains(matrix.args, 'aarch64') && 'aarch64-apple-darwin' || (contains(matrix.args, 'x86_64-apple-darwin') && 'x86_64-apple-darwin' || '') }}
 
-      - name: Diagnose release environment
+      - name: Normalize signing key for tauri CLI 2.13+
         shell: bash
         env:
-          SIGN_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          SIGN_PW: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RAW_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
+          echo "signing key present: $([ -n "$RAW_KEY" ] && echo yes || echo no)"
+          # CLI 2.13+ 只接受 base64 密钥；旧 secret 可能是带 "untrusted comment" 的原文
+          if printf '%s' "$RAW_KEY" | grep -q 'untrusted comment'; then
+            echo "converting raw signing key to base64"
+            KEY="$(printf '%s\n' "$RAW_KEY" | base64 | tr -d '\r\n')"
+          else
+            KEY="$(printf '%s' "$RAW_KEY" | tr -d '\r\n')"
+          fi
+          echo "TAURI_SIGNING_PRIVATE_KEY=$KEY" >> "$GITHUB_ENV"
           echo "tauri cli: $(npx --yes @tauri-apps/cli --version)"
-          echo "signing key present: $([ -n "$SIGN_KEY" ] && echo yes || echo no)"
-          echo "signing password present: $([ -n "$SIGN_PW" ] && echo yes || echo no)"
           echo "tauri rust crate: $(grep -A1 '^name = \"tauri\"' src-tauri/Cargo.lock | grep version | head -1)"
           echo "sidecar: $(ls -1 src-tauri/openwiki-server-* 2>/dev/null | head -1)"
 
@@ -111,7 +117,6 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           # 无密码密钥：GitHub 不允许空值 secret，这里显式给空字符串作为默认值
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
