@@ -164,8 +164,10 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/export-db" && method === "GET") {
       const dir = join(cfg().dataDir, "exports");
       await Deno.mkdir(dir, { recursive: true });
-      const filename = `openwiki-${new Date().toISOString().slice(0, 10)}.db`;
+      const filename = `openwiki-${new Date().toISOString().replace(/[:.]/g, "-")}.db`;
       const out = join(dir, filename);
+      // VACUUM INTO 不接受已存在的目标文件
+      try { await Deno.remove(out); } catch { /* 首次导出 */ }
       // VACUUM INTO 生成一致、无 WAL 依赖的独立副本
       const src = new DatabaseSync(db().filePath, { readOnly: true });
       try {
