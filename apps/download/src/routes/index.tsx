@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { marked } from "marked";
-import { ArrowRight, BookOpen, Check, Download, Github, Languages, Sparkles } from "lucide-react";
+import { BookOpen, Check, Code2, Download, Languages } from "lucide-react";
 import { Button } from "../components/ui/button.tsx";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card.tsx";
 import { Badge } from "../components/ui/badge.tsx";
@@ -202,7 +202,7 @@ function DownloadPage() {
       <ExampleWiki lang={lang} dict={dict} />
 
       <footer className="mt-16 border-t border-border pt-6 text-xs text-muted-foreground">
-        {dict.disclaimer} · <a className="text-primary hover:underline" href={`https://github.com/${REPO}`}><Github className="mr-1 inline size-3" />GitHub</a>
+        {dict.disclaimer} · <a className="text-primary hover:underline" href={`https://github.com/${REPO}`}><Code2 className="mr-1 inline size-3" />GitHub</a>
       </footer>
     </main>
   );

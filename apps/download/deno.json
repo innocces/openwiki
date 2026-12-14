@@ -22,7 +22,7 @@
     "vite": "npm:vite@^8.4.2",
     "@tailwindcss/vite": "npm:@tailwindcss/vite@^4.3.5",
     "tailwindcss": "npm:tailwindcss@^4.3.5",
-    "lucide-react": "npm:lucide-react@^0.548.0",
+    "lucide-react": "npm:lucide-react@^1.91.0",
     "marked": "npm:marked@^18.4.1",
     "clsx": "npm:clsx@^2.1.1",
     "tailwind-merge": "npm:tailwind-merge@^3.7.3",
