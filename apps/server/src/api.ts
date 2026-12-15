@@ -402,7 +402,7 @@ export async function handle(req: Request): Promise<Response> {
           relay: { ...current.relay, ...(body.relay ?? {}) },
         };
         await setBotConfig(next);
-        return json(next);
+        return json(await getBotConfigPublic());
       }
     }
     if (path === "/api/settings/bots/relay/register" && method === "POST") {
