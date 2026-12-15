@@ -19,6 +19,49 @@ async function route(request, env, ctx) {
       return handleLatestRelease(request, env, ctx);
     }
 
+    // 机器人中转：公网只回调 Worker，本地 App 通过出站轮询取事件，无需公网入站
+    if (url.pathname === "/relay/register" && request.method === "POST") {
+      const { clientId, token } = await request.json();
+      if (!clientId || !token) return freshJson({ error: "clientId/token required" }, 400);
+      await env.OW_RELAY.put(`client:${clientId}`, JSON.stringify({ token, at: Date.now() }));
+      return freshJson({ ok: true });
+    }
+    if (url.pathname === "/relay/poll") {
+      const clientId = url.searchParams.get("client") ?? "";
+      const token = url.searchParams.get("token") ?? "";
+      const info = await env.OW_RELAY.get(`client:${clientId}`, "json");
+      if (!info || info.token !== token) return freshJson({ error: "unauthorized" }, 401);
+      const key = `events:${clientId}`;
+      const events = (await env.OW_RELAY.get(key, "json")) ?? [];
+      if (events.length) await env.OW_RELAY.put(key, "[]");
+      return freshJson({ events });
+    }
+    const botMatch = url.pathname.match(/^\/bots\/(dingtalk|feishu)\/webhook$/);
+    if (botMatch && request.method === "POST") {
+      const clientId = url.searchParams.get("client") ?? "";
+      if (!clientId) return freshJson({ error: "client required" }, 400);
+      const raw = await request.text();
+      let body;
+      try { body = JSON.parse(raw); } catch { return freshJson({ error: "invalid json" }, 400); }
+      // 飞书 URL 校验必须立即回显 challenge
+      if (body.type === "url_verification") return freshJson({ challenge: body.challenge ?? "" });
+      const key = `events:${clientId}`;
+      const events = (await env.OW_RELAY.get(key, "json")) ?? [];
+      events.push({
+        at: Date.now(),
+        provider: botMatch[1],
+        body: raw,
+        headers: {
+          "x-lark-request-timestamp": request.headers.get("x-lark-request-timestamp") || "",
+          "x-lark-request-nonce": request.headers.get("x-lark-request-nonce") || "",
+          "x-lark-signature": request.headers.get("x-lark-signature") || "",
+          "x-lark-token": request.headers.get("x-lark-token") || "",
+        },
+      });
+      await env.OW_RELAY.put(key, JSON.stringify(events.slice(-20)));
+      return freshJson({ ok: true });
+    }
+
     // 大文件（演示视频）从 R2 读取，绕开 Workers Assets 25MB 限制
     if (url.pathname === "/demo/demo-app.mov") {
       try {
@@ -91,6 +134,12 @@ function json(data, status = 200) {
     status,
     headers: { "content-type": "application/json", "cache-control": "public, max-age=600" },
   });
+}
+
+function freshJson(data, status = 200) {
+  const r = json(data, status);
+  r.headers.set("cache-control", "no-store");
+  return r;
 }
 
 function withCors(res) {

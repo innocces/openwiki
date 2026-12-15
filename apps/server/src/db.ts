@@ -27,6 +27,25 @@ export async function initDb(config: Config): Promise<DbAdapter> {
       _db.exec(`ALTER TABLE wiki_page ADD COLUMN ${col} TEXT`);
     } catch { /* 列已存在 */ }
   }
+  // 机器人问答会话：单个问题单个处理，按引用 id 串联上下文
+  _db.exec(`
+    CREATE TABLE IF NOT EXISTS bot_session (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      repo_id INTEGER NOT NULL REFERENCES repo(id),
+      provider TEXT NOT NULL,
+      external_id TEXT,
+      issue_ref TEXT,
+      question TEXT NOT NULL,
+      answer TEXT,
+      state TEXT NOT NULL DEFAULT 'answered',
+      options_json TEXT,
+      chosen_option INTEGER,
+      pr_url TEXT,
+      error TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
   return _db;
 }
 

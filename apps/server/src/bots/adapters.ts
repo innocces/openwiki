@@ -1,0 +1,134 @@
+// 机器人适配器：钉钉 / 飞书。验签 → 解析消息 → 异步回复。
+import type { BotConfig } from "./config.ts";
+
+export interface BotMessage {
+  provider: "dingtalk" | "feishu";
+  externalId: string;
+  issueRef: string;
+  text: string;
+  lang: "zh" | "en";
+  reply: (markdown: string) => Promise<void>;
+}
+
+async function hmacBase64(key: string, data: string): Promise<string> {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(data));
+  return btoa(String.fromCharCode(...new Uint8Array(sig)));
+}
+
+function cleanText(s: string): string {
+  return s.replace(/^\s*@\S+\s*/, "").replace(/^\s+/g, "").trim();
+}
+
+// ---------- 钉钉 ----------
+export async function parseDingTalk(
+  raw: string,
+  url: URL,
+  cfg: BotConfig,
+): Promise<BotMessage | null> {
+  const secret = cfg.dingtalk.secret;
+  if (secret) {
+    const ts = url.searchParams.get("timestamp") ?? "";
+    const sign = url.searchParams.get("sign") ?? "";
+    if (!ts || !sign || (await hmacBase64(secret, `${ts}\n${secret}`)) !== sign) return null;
+  }
+  const body = JSON.parse(raw) as Record<string, unknown>;
+  const text = String((body.text as { content?: string } | undefined)?.content ??
+    (body.markdown as { text?: string } | undefined)?.text ?? "");
+  const webhook = String(body.sessionWebhook ?? "");
+  if (!text || !webhook) return null;
+  return {
+    provider: "dingtalk",
+    externalId: String(body.conversationId ?? body.senderStaffId ?? "dingtalk"),
+    issueRef: String(body.msgId ?? body.msgtype ?? ""),
+    text: cleanText(text),
+    lang: "zh",
+    reply: async (markdown) => {
+      const r = await fetch(webhook, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          msgtype: "markdown",
+          markdown: { title: "OpenWiki 问答", text: markdown.slice(0, 6000) },
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!r.ok) throw new Error(`钉钉回复失败：${r.status}`);
+    },
+  };
+}
+
+// ---------- 飞书 ----------
+let feishuToken: { value: string; expires: number } | null = null;
+
+async function tenantToken(cfg: BotConfig): Promise<string> {
+  if (feishuToken && Date.now() < feishuToken.expires) return feishuToken.value;
+  const appId = cfg.feishu.appId;
+  const appSecret = cfg.feishu.appSecret;
+  if (!appId || !appSecret) throw new Error("飞书 appId/appSecret 未配置");
+  const r = await fetch("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const j = await r.json() as { tenant_access_token?: string; expire?: number; code?: number };
+  if (!j.tenant_access_token) throw new Error(`飞书 token 获取失败：${j.code}`);
+  feishuToken = { value: j.tenant_access_token, expires: Date.now() + (j.expire ?? 7200) * 1000 - 60_000 };
+  return feishuToken.value;
+}
+
+export async function parseFeishu(
+  raw: string,
+  headers: Headers,
+  cfg: BotConfig,
+): Promise<{ challenge?: string; message?: BotMessage }> {
+  const encryptKey = cfg.feishu.encryptKey;
+  if (encryptKey) {
+    const ts = headers.get("x-lark-request-timestamp") ?? "";
+    const nonce = headers.get("x-lark-request-nonce") ?? "";
+    const sig = headers.get("x-lark-signature") ?? "";
+    if (!ts || !sig || (await hmacBase64(encryptKey, `${ts}\n${nonce}\n${raw}`)) !== sig) return {};
+  } else {
+    const token = cfg.feishu.verificationToken;
+    if (token && headers.get("x-lark-token") !== token) return {};
+  }
+  const body = JSON.parse(raw) as Record<string, unknown>;
+  if (body.type === "url_verification") return { challenge: String(body.challenge ?? "") };
+  const header = body.header as { event_id?: string; event_type?: string } | undefined;
+  if (header?.event_type !== "im.message.receive_v1") return {};
+  const event = body.event as {
+    message?: { content?: string; message_id?: string; chat_id?: string };
+    sender?: { sender_id?: { open_id?: string } };
+  } | undefined;
+  const content = JSON.parse(event?.message?.content ?? "{}") as { text?: string };
+  const text = cleanText(content.text ?? "");
+  const chatId = String(event?.message?.chat_id ?? "");
+  const messageId = String(event?.message?.message_id ?? "");
+  if (!text || !chatId) return {};
+  const reply = async (markdown: string) => {
+    const token = await tenantToken(cfg);
+    const r = await fetch("https://open.feishu.cn/open-apis/im/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        receive_id: chatId,
+        receive_id_type: "chat_id",
+        msg_type: "text",
+        content: JSON.stringify({ text: markdown.slice(0, 8000) }),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) throw new Error(`飞书回复失败：${r.status}`);
+  };
+  return {
+    message: {
+      provider: "feishu",
+      externalId: chatId,
+      issueRef: messageId || String(header?.event_id ?? ""),
+      text,
+      lang: "zh",
+      reply,
+    },
+  };
+}

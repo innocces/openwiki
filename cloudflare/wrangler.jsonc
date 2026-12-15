@@ -8,6 +8,7 @@
     "not_found_handling": "single-page-application"
   },
   "r2_buckets": [{"binding": "DEMO", "bucket_name": "openwiki-demo"}],
+  "kv_namespaces": [{"binding": "OW_RELAY", "id": "5b0394ae59b84ce19d20dc90de68c8c2"}],
   "observability": {
     "enabled": true
   }

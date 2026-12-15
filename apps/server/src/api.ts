@@ -13,6 +13,12 @@ import { handleMcpPost } from "./mcp.ts";
 import { tick, start as schedulerStart } from "./scheduler.ts";
 import { getSetting, setSetting } from "./db.ts";
 import { pickLang } from "./i18n.ts";
+import { getBotConfig, getGitHostConfig, setBotConfig, setGitHostConfig, type BotConfig, type GitHostConfig } from "./bots/config.ts";
+import { parseDingTalk, parseFeishu } from "./bots/adapters.ts";
+import { handleBotMessage, confirmFix } from "./bots/handler.ts";
+import { getSession, listSessions, updateSession } from "./bots/session.ts";
+import { detectHost } from "./git/host.ts";
+import { register as registerRelay } from "./bots/relay.ts";
 
 export async function handle(req: Request): Promise<Response> {
   // CORS：桌面 webview（tauri://localhost）跨源访问 sidecar 必需
@@ -68,7 +74,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.18",
+        app: "openwiki-server", version: "0.1.19",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -303,6 +309,91 @@ export async function handle(req: Request): Promise<Response> {
         publish({ type: "job:update", jobId, status: "cancelled", progress: {} });
         return json({ ok: true });
       }
+    }
+
+    // ---------- bot 协作：配置 / 会话 / webhook ----------
+    if (path === "/api/settings/bots") {
+      if (method === "GET") return json(getBotConfig());
+      if (method === "POST") {
+        const body = await req.json() as Partial<BotConfig>;
+        const current = getBotConfig();
+        const next: BotConfig = {
+          bindings: Array.isArray(body.bindings) ? body.bindings : current.bindings,
+          dingtalk: { ...current.dingtalk, ...(body.dingtalk ?? {}) },
+          feishu: { ...current.feishu, ...(body.feishu ?? {}) },
+          style: body.style === "concise" ? "concise" : "professional",
+          relay: { ...current.relay, ...(body.relay ?? {}) },
+        };
+        setBotConfig(next);
+        return json(next);
+      }
+    }
+    if (path === "/api/settings/bots/relay/register" && method === "POST") {
+      return json(await registerRelay());
+    }
+    if (path === "/api/settings/git") {
+      if (method === "GET") return json({ config: getGitHostConfig() });
+      if (method === "POST") {
+        const body = await req.json() as GitHostConfig;
+        if (!body.provider || !body.token) return json({ error: "provider 与 token 必填" }, 400);
+        setGitHostConfig({ ...body, detected: undefined });
+        return json({ ok: true });
+      }
+    }
+    if (path === "/api/settings/git/detect" && method === "POST") {
+      const cfg = getGitHostConfig();
+      if (!cfg) return json({ error: "尚未配置 Git 托管" }, 400);
+      try {
+        const detected = await detectHost(cfg);
+        setGitHostConfig({ ...cfg, detected });
+        return json({ detected });
+      } catch (e) {
+        return json({ error: (e as Error).message }, 502);
+      }
+    }
+
+    const sessionMatch = path.match(/^\/api\/bot-sessions\/(\d+)(?:\/(confirm|stop))?$/);
+    if (sessionMatch) {
+      const id = Number(sessionMatch[1]);
+      const action = sessionMatch[2];
+      if (!action && method === "GET") {
+        const s = getSession(id);
+        return s ? json({ session: s }) : json({ error: "not found" }, 404);
+      }
+      if (action === "confirm" && method === "POST") {
+        const { option } = await req.json().catch(() => ({})) as { option?: number };
+        const s = getSession(id);
+        if (!s) return json({ error: "not found" }, 404);
+        const r = await confirmFix(id, Number(option ?? s.chosen_option ?? 1));
+        return json(r, r.ok ? 200 : 400);
+      }
+      if (action === "stop" && method === "POST") {
+        updateSession(id, { state: "stopped" });
+        return json({ ok: true });
+      }
+    }
+    if (path === "/api/bot-sessions" && method === "GET") {
+      const repoId = Number(url.searchParams.get("repoId") ?? 0);
+      return json({ sessions: listSessions(repoId || undefined) });
+    }
+
+    const webhookMatch = path.match(/^\/api\/bots\/(dingtalk|feishu)\/webhook$/);
+    if (webhookMatch && method === "POST") {
+      const raw = await req.text();
+      const cfg = getBotConfig();
+      if (webhookMatch[1] === "dingtalk") {
+        if (!cfg.dingtalk.enabled) return json({ error: "钉钉未启用" }, 404);
+        const msg = await parseDingTalk(raw, url, cfg);
+        if (!msg) return json({ error: "invalid signature" }, 401);
+        void handleBotMessage(msg);
+        return json({ ok: true });
+      }
+      if (!cfg.feishu.enabled) return json({ error: "飞书未启用" }, 404);
+      const parsed = await parseFeishu(raw, req.headers, cfg);
+      if (parsed.challenge) return json({ challenge: parsed.challenge });
+      if (!parsed.message) return json({ ok: true });
+      void handleBotMessage(parsed.message);
+      return json({ ok: true });
     }
 
     // ---------- settings ----------

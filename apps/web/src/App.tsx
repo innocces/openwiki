@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import {
   CircleAlert, CircleCheck, CircleDashed, CircleMinus,
-  Cpu, Database, Download, FolderPlus, Globe, Library, Lock, MessageSquare, Palette, RefreshCw, Scale, Search, Trash2, Wrench,
+  Bot, Cpu, Database, Download, FolderPlus, Globe, Library, Lock, MessageSquare, Palette, RefreshCw, Scale, Search, Trash2, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -19,6 +19,7 @@ import { ModelsView } from "./views/ModelsView.tsx";
 import { SetupView } from "./views/SetupView.tsx";
 import { LicensesView } from "./views/LicensesView.tsx";
 import { ReposView } from "./views/ReposView.tsx";
+import { BotsView } from "./views/BotsView.tsx";
 import { AskView } from "./views/AskView.tsx";
 import { AddRepoDialog } from "./views/AddRepoDialog.tsx";
 import { checkForUpdate, downloadAndInstall, type UpdateInfo, type DownloadProgress } from "./updater.ts";
@@ -37,7 +38,8 @@ export type View =
   | { kind: "models" }
   | { kind: "repos" }
   | { kind: "setup" }
-  | { kind: "licenses" };
+  | { kind: "licenses" }
+  | { kind: "bots" };
 
 function fmtBytes(n: number): string {
   if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
@@ -249,6 +251,7 @@ export function App() {
             {navBtn({ kind: "repos" }, <Database className="size-4" />, t("sidebar.repos"))}
             {navBtn({ kind: "setup" }, <Wrench className="size-4" />, t("sidebar.setup"))}
             {navBtn({ kind: "licenses" }, <Scale className="size-4" />, t("sidebar.licenses"))}
+            {navBtn({ kind: "bots" }, <Bot className="size-4" />, t("sidebar.bots"))}
           </div>
           <div className="pb-2">
             <Select value={currentLang()} onValueChange={(v) => setLang(v as Lang)}>
@@ -304,6 +307,7 @@ export function App() {
         )}
         {view.kind === "setup" && <SetupView />}
         {view.kind === "licenses" && <LicensesView />}
+        {view.kind === "bots" && <BotsView repos={repos} />}
       </main>
 
       {adding && (

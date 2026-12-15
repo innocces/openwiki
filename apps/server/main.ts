@@ -4,6 +4,7 @@ import { loadConfig, type Config } from "./src/config.ts";
 import { initDb } from "./src/db.ts";
 import { handle } from "./src/api.ts";
 import { start as schedulerStart, stop as schedulerStop } from "./src/scheduler.ts";
+import { startRelay, stopRelay } from "./src/bots/relay.ts";
 
 let config: Config;
 try {
@@ -15,6 +16,7 @@ try {
 }
 
 schedulerStart();
+startRelay();
 
 const server = Deno.serve(
   { port: config.port, hostname: config.host },
@@ -27,5 +29,6 @@ console.log(`[openwiki-server] data dir: ${config.dataDir}  fakeLLM=${config.fak
 
 globalThis.addEventListener("unload", () => {
   schedulerStop();
+  stopRelay();
   server.shutdown();
 });
