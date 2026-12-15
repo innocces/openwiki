@@ -32,6 +32,7 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 - **模型巡检**：每 6 小时拉取 OpenCode 免费模型清单，评分推荐（依据透明展示），模型失效自动切换或交由用户选择
 - **本地检索**：SQLite FTS5 全文索引离线可用；可选配置 embedding key 启用语义混合检索
 - **MCP server**：把已生成的知识库接入 Claude Code / opencode 等客户端；内置受限文件工具（列目录 / 读源码 / 搜索文件），无需额外 filesystem server —— 指南见 [docs/mcp.md](docs/mcp.md)
+- **Bot 协作**：钉钉 / 飞书机器人基于项目知识库问答（含代码引用与 Git 提交推断），通过 Cloudflare Worker 出站轮询中转，无需公网入站；发现问题后仅在你确认时创建 GitHub/GitLab PR/MR —— 指南见 [docs/bots.md](docs/bots.md)
 - **国际化**：界面简体中文 / English 一键切换
 - **法律信息**：第三方许可、免责声明、模型隐私提示内置应用
 
@@ -47,6 +48,8 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 | *本地全文检索（离线可用 · 关键词高亮）* | *环境检测：缺失说明 + 引导安装（支持国内镜像）* |
 | ![知识库管理](docs/screenshots/repos.png) | ![法律信息](docs/screenshots/licenses.png) |
 | *知识库管理：锁定 / 解锁 · 删除保护 · 导出数据库* | *法律信息：许可 · 免责 · 隐私提示* |
+| ![Bot 协作](docs/screenshots/bots.png) | |
+| *Bot 协作：钉钉/飞书问答 · 中转 · PR/MR* | |
 
 下载页（Cloudflare Workers，TanStack Start + shadcn/ui + Tailwind v4，`deno task download:build` 构建）：
 

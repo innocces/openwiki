@@ -27,6 +27,7 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 - **Model inspection**: OpenCode free-model list refreshed every 6h with transparent scoring; expired models auto-switch (opt-in) or hand-pick
 - **Local search**: SQLite FTS5 full-text index works offline; optional embedding key for hybrid semantic search
 - **MCP server**: expose generated knowledge bases to Claude Code / opencode / other MCP clients; built-in sandboxed file tools (list / read / search source files), no extra filesystem server — see [docs/mcp.en.md](docs/mcp.en.md)
+- **Bot workspace**: DingTalk/Feishu bots answer questions from a project wiki (code refs + git commit inference) via an outbound-polling Cloudflare Worker relay — no public inbound needed. PRs/MRs are created only after your confirmation — see [docs/bots.md](docs/bots.md)
 - **i18n**: Simplified Chinese / English UI switcher
 - **Legal info**: third-party licenses, disclaimers and model privacy notices built in
 
@@ -42,6 +43,8 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 | *Local full-text search (offline · highlighted hits)* | *Environment: guided install with China-mirror option* |
 | ![Knowledge bases](docs/screenshots/repos.png) | ![Legal](docs/screenshots/licenses.png) |
 | *Knowledge bases: lock / unlock · delete protection · DB export* | *Legal: licenses · disclaimers · privacy notices* |
+| ![Bot workspace](docs/screenshots/bots.png) | |
+| *Bot workspace: DingTalk/Feishu Q&A · relay · PR/MR* | |
 
 Download page (Cloudflare Workers, built with TanStack Start + shadcn/ui + Tailwind v4 via `deno task download:build`):
 
