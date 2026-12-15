@@ -78,7 +78,7 @@ export function tick() {
 }
 
 /** 自动增量：检测指纹变化并入队 enhance；分支回退/分叉时暂停，避免旧分支污染。 */
-async function syncRepos(): Promise<void> {
+export async function syncRepos(): Promise<void> {
   const d = db();
   const model = getSetting("recommended_model");
   if (!model) return;

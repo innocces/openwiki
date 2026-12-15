@@ -10,7 +10,7 @@ import { refreshModelsNow } from "./scheduler.ts";
 import { detectTools, installTool, installedSummary } from "./setup.ts";
 import { components, disclaimers, privacyNotices, noticesText, loadThirdPartyNotices } from "./licenses.ts";
 import { handleMcpPost } from "./mcp.ts";
-import { tick, start as schedulerStart } from "./scheduler.ts";
+import { tick, start as schedulerStart, syncRepos } from "./scheduler.ts";
 import { getSetting, setSetting } from "./db.ts";
 import { pickLang } from "./i18n.ts";
 import {
@@ -165,6 +165,10 @@ export async function handle(req: Request): Promise<Response> {
       if (!repo) return json({ error: "not found" }, 404);
       const commits = repo.local_path ? commitsForFiles(id, []) : [];
       return json({ commits, triggerHash: repo.trigger_hash ?? "" });
+    }
+    if (path === "/api/repos/check-updates" && method === "POST") {
+      await syncRepos();
+      return json({ ok: true, jobs: db().prepare("SELECT id FROM job WHERE status='queued' ORDER BY id DESC LIMIT 10").all() });
     }
     const baselineMatch = path.match(/^\/api\/repos\/(\d+)\/sync-baseline$/);
     if (baselineMatch && method === "POST") {
