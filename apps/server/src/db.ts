@@ -27,6 +27,11 @@ export async function initDb(config: Config): Promise<DbAdapter> {
       _db.exec(`ALTER TABLE wiki_page ADD COLUMN ${col} TEXT`);
     } catch { /* 列已存在 */ }
   }
+  // 自动增量：记录上次生成时的仓库指纹与基线提交
+  for (const col of ["git_head", "git_branch", "git_sync_state", "content_sig", "last_generated_at", "trigger_hash", "trigger_message"]) {
+    try { _db.exec(`ALTER TABLE repo ADD COLUMN ${col} TEXT`); } catch { /* 列已存在 */ }
+  }
+  try { _db.exec("ALTER TABLE repo ADD COLUMN auto_sync INTEGER NOT NULL DEFAULT 1"); } catch { /* 列已存在 */ }
   // 机器人问答会话：单个问题单个处理，按引用 id 串联上下文
   _db.exec(`
     CREATE TABLE IF NOT EXISTS bot_session (

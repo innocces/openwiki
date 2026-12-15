@@ -48,4 +48,40 @@ App 在「Bot 协作」页启用中转并生成 `clientId` / `token` 后，Worke
 | `POST /api/bot-sessions/:id/stop` | 结束会话 |
 | `POST /api/bots/dingtalk/webhook` / `POST /api/bots/feishu/webhook` | 本机直连 webhook（有公网时可用） |
 
-安全提醒：机器人 token、Git token 只保存在本地 SQLite，不要提交到仓库；PR/MR 生成后必须人工复核。
+## 多机器人与作用域
+
+- 可新增多个机器人，每个独立配置：平台、模型、作用域（`global` 全能 / `bound` 绑定知识库）、启用状态、流式开关
+- **全能机器人**可跨所有已就绪知识库检索；**绑定型**只查 `repoIds` 指定的库
+- 每个机器人有独立 webhook 地址（在中转地址后追加 `&bot=<机器人 ID>`），事件按 ID 路由到对应配置
+- 在「知识库管理」每行点「Bot 设置」会带着该库进入配置页并预选
+
+## 安全设计
+
+- 所有 secret（钉钉签名、飞书 App Secret/Verification Token/Encrypt Key、中转 token、Git token）使用 **AES-256-GCM** 加密后落库；密钥存于数据目录 `.secret.key`（权限 0600），篡改会导致 GCM 校验失败
+- 配置 API 一律返回掩码（`••••••••`），前端保存时若仍为掩码则沿用旧值，不会把 secret 回吐给浏览器
+- 会话必须先绑定知识库才响应；每个会话记录平台消息 ID 作为引用
+- 中转事件用 `clientId + token` 鉴权，webhook 地址中的 clientId 应视为密钥
+- PR/MR 仅在用户明确确认后创建，且必须人工复核合并
+
+## 模型与硬规则
+
+- 机器人可单独选择模型；`/api/models/all` 会合并 opencode CLI 的 `opencode models` 与已配置 provider 的全部模型（如 `nvidia/xxx`），不再限制为 `opencode/*`
+- 「全局硬规则」每行一条，注入问答与修复 prompt（最高优先级），例如「不得臆造 API」「所有改动必须带测试」
+
+## 流式与状态优先
+
+- 收到问题后先发送「正在检索知识库并分析问题…」状态消息，避免用户以为卡住
+- 飞书：状态消息可被编辑（`PATCH /im/v1/messages/{id}`），并支持卡片 2.0 打字机流式更新（`cardkit:card:write`）
+- 钉钉：webhook 模式先发文本状态、再发 Markdown 结果；AI 卡片流式更新需企业应用凭证与 `Card.Streaming.Write`（见设置页「接入指南」）
+- 应用内问答改为 NDJSON 流式：先展示检索到的文件片段与分析状态，再呈现答案
+
+## 自动增量与分支保护
+
+- 每 5 分钟（及启动时）计算仓库指纹：优先 git HEAD + 分支，否则按文件 mtime/size 哈希
+- 指纹变化才入队 `enhance` 任务；结构生成会把上次 wiki 页面作为升级参考，保留优质内容并补齐新增
+- **分支回退保护**：新 HEAD 是已记录 HEAD 的祖先（切回旧分支/旧提交）→ 标记 `regressed`，不重建，防止旧内容污染
+- **分叉保护**：无共同祖先 → 标记 `diverged`，暂停自动增量，等待用户在界面确认基线
+- 知识库侧栏「Git」页签展示近期提交树，触发本次增量的 hash + commit message 会高亮
+- 需恢复时可在 API `POST /api/repos/:id/sync-baseline` 接受当前 HEAD 为新基线
+
+安全提醒：机器人 token、Git token 只保存在本地 SQLite（加密存储），不要提交到仓库；PR/MR 生成后必须人工复核。

@@ -5,7 +5,7 @@ import { cfg, db, touch } from "./db.ts";
 import { subscribe, publish } from "./events.ts";
 import { searchRepo } from "./search.ts";
 import { answerQuestion } from "./pipeline/llmtask.ts";
-import { serviceStatus } from "./llm/opencode.ts";
+import { serviceStatus, listAllModels, listProviders } from "./llm/opencode.ts";
 import { refreshModelsNow } from "./scheduler.ts";
 import { detectTools, installTool, installedSummary } from "./setup.ts";
 import { components, disclaimers, privacyNotices, noticesText, loadThirdPartyNotices } from "./licenses.ts";
@@ -13,12 +13,16 @@ import { handleMcpPost } from "./mcp.ts";
 import { tick, start as schedulerStart } from "./scheduler.ts";
 import { getSetting, setSetting } from "./db.ts";
 import { pickLang } from "./i18n.ts";
-import { getBotConfig, getGitHostConfig, setBotConfig, setGitHostConfig, type BotConfig, type GitHostConfig } from "./bots/config.ts";
+import {
+  getBotConfig, getBotConfigPublic, getGitHostConfig, getGitHostConfigPublic,
+  setBotConfig, setGitHostConfig, type BotConfig, type GitHostConfig,
+} from "./bots/config.ts";
 import { parseDingTalk, parseFeishu } from "./bots/adapters.ts";
 import { handleBotMessage, confirmFix } from "./bots/handler.ts";
 import { getSession, listSessions, updateSession } from "./bots/session.ts";
 import { detectHost } from "./git/host.ts";
 import { register as registerRelay } from "./bots/relay.ts";
+import { commitsForFiles, repoSignature } from "./git/context.ts";
 
 export async function handle(req: Request): Promise<Response> {
   // CORS：桌面 webview（tauri://localhost）跨源访问 sidecar 必需
@@ -74,7 +78,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.19",
+        app: "openwiki-server", version: "0.1.20",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -93,6 +97,10 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/models" && method === "GET") {
       const { models, recommended } = await refreshModelsNow();
       return json({ models, recommended });
+    }
+    if (path === "/api/models/all" && method === "GET") {
+      const [models, providers] = await Promise.all([listAllModels(), listProviders()]);
+      return json({ models, providers });
     }
 
     // ---------- repos ----------
@@ -136,16 +144,42 @@ export async function handle(req: Request): Promise<Response> {
     }
     if (repoMatch && method === "PATCH") {
       const id = Number(repoMatch[1]);
-      const body = await req.json().catch(() => ({})) as { locked?: boolean; name?: string };
+      const body = await req.json().catch(() => ({})) as { locked?: boolean; name?: string; autoSync?: boolean };
       const sets: string[] = [];
       const vals: (string | number)[] = [];
       if (typeof body.locked === "boolean") { sets.push("locked=?"); vals.push(body.locked ? 1 : 0); }
       if (typeof body.name === "string" && body.name.trim()) { sets.push("name=?"); vals.push(body.name.trim()); }
+      if (typeof body.autoSync === "boolean") { sets.push("auto_sync=?"); vals.push(body.autoSync ? 1 : 0); }
       if (!sets.length) return json({ error: "无可更新字段" }, 400);
       vals.push(id);
       db().prepare(`UPDATE repo SET ${sets.join(",")} WHERE id=?`).run(...vals);
       publish({ type: "repo:update", repoId: id, status: "updated" });
       return json({ ok: true });
+    }
+    const commitMatch = path.match(/^\/api\/repos\/(\d+)\/commits$/);
+    if (commitMatch && method === "GET") {
+      const id = Number(commitMatch[1]);
+      const repo = db().prepare("SELECT local_path, trigger_hash FROM repo WHERE id=?").get(id) as
+        | { local_path: string | null; trigger_hash: string | null }
+        | undefined;
+      if (!repo) return json({ error: "not found" }, 404);
+      const commits = repo.local_path ? commitsForFiles(id, []) : [];
+      return json({ commits, triggerHash: repo.trigger_hash ?? "" });
+    }
+    const baselineMatch = path.match(/^\/api\/repos\/(\d+)\/sync-baseline$/);
+    if (baselineMatch && method === "POST") {
+      const id = Number(baselineMatch[1]);
+      const repo = db().prepare("SELECT local_path FROM repo WHERE id=?").get(id) as
+        | { local_path: string | null }
+        | undefined;
+      if (!repo) return json({ error: "not found" }, 404);
+      const { head, branch, sig } = repo.local_path
+        ? repoSignature(repo.local_path)
+        : { head: "", branch: "", sig: "" };
+      db().prepare("UPDATE repo SET git_head=?, git_branch=?, content_sig=?, git_sync_state='ok' WHERE id=?")
+        .run(head, branch, sig, id);
+      publish({ type: "repo:update", repoId: id, status: "updated" });
+      return json({ ok: true, head, branch });
     }
     if (repoMatch && method === "DELETE") {
       const id = Number(repoMatch[1]);
@@ -259,6 +293,47 @@ export async function handle(req: Request): Promise<Response> {
       const hits = await searchRepo(repoId, q, 20);
       return json({ hits: hits.map((h) => ({ path: h.path, content: h.content.slice(0, 800), score: h.score })) });
     }
+    if (path === "/api/qa/stream" && method === "POST") {
+      const { repoId, question, model, lang, hardRules } = await req.json() as {
+        repoId: number; question: string; model?: string; lang?: "zh" | "en"; hardRules?: string[];
+      };
+      if (!repoId || !question?.trim()) return json({ error: "repoId 与 question 必填" }, 400);
+      const enc = new TextEncoder();
+      const send = (e: unknown) => enc.encode(JSON.stringify(e) + "\n");
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          try {
+            controller.enqueue(send({ type: "stage", key: "retrieve", text: "检索知识库…" }));
+            const hits = await searchRepo(repoId, question, 12);
+            controller.enqueue(send({
+              type: "hits",
+              hits: hits.map((h) => ({ path: h.path, score: h.score, preview: h.content.slice(0, 240) })),
+            }));
+            controller.enqueue(send({ type: "stage", key: "thinking", text: "模型分析中…" }));
+            const m = model || getSetting("recommended_model") || "";
+            if (!m) throw new Error("无可用模型");
+            const answer = await answerQuestion(m, `repo#${repoId}`, question,
+              hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n"),
+              lang === "en" ? "en" : "zh",
+              (e) => {
+                if (e.kind === "status" && e.text) controller.enqueue(send({ type: "thought", text: e.text }));
+              });
+            controller.enqueue(send({ type: "answer", answer, sources: hits.map((h) => h.path) }));
+          } catch (e) {
+            controller.enqueue(send({ type: "error", text: (e as Error).message }));
+          } finally {
+            controller.close();
+          }
+        },
+      });
+      return new Response(stream, {
+        headers: {
+          "content-type": "application/x-ndjson; charset=utf-8",
+          "cache-control": "no-store",
+          "access-control-allow-origin": "*",
+        },
+      });
+    }
     if (path === "/api/qa" && method === "POST") {
       const { repoId, question, model, lang } = await req.json() as {
         repoId: number; question: string; model?: string; lang?: "zh" | "en";
@@ -313,18 +388,20 @@ export async function handle(req: Request): Promise<Response> {
 
     // ---------- bot 协作：配置 / 会话 / webhook ----------
     if (path === "/api/settings/bots") {
-      if (method === "GET") return json(getBotConfig());
+      if (method === "GET") return json(await getBotConfigPublic());
       if (method === "POST") {
         const body = await req.json() as Partial<BotConfig>;
-        const current = getBotConfig();
+        const current = await getBotConfig();
         const next: BotConfig = {
+          bots: Array.isArray(body.bots) ? body.bots : current.bots,
           bindings: Array.isArray(body.bindings) ? body.bindings : current.bindings,
           dingtalk: { ...current.dingtalk, ...(body.dingtalk ?? {}) },
           feishu: { ...current.feishu, ...(body.feishu ?? {}) },
           style: body.style === "concise" ? "concise" : "professional",
+          hardRules: Array.isArray(body.hardRules) ? body.hardRules : current.hardRules,
           relay: { ...current.relay, ...(body.relay ?? {}) },
         };
-        setBotConfig(next);
+        await setBotConfig(next);
         return json(next);
       }
     }
@@ -332,20 +409,20 @@ export async function handle(req: Request): Promise<Response> {
       return json(await registerRelay());
     }
     if (path === "/api/settings/git") {
-      if (method === "GET") return json({ config: getGitHostConfig() });
+      if (method === "GET") return json({ config: await getGitHostConfigPublic() });
       if (method === "POST") {
         const body = await req.json() as GitHostConfig;
         if (!body.provider || !body.token) return json({ error: "provider 与 token 必填" }, 400);
-        setGitHostConfig({ ...body, detected: undefined });
+        await setGitHostConfig({ ...body, detected: undefined });
         return json({ ok: true });
       }
     }
     if (path === "/api/settings/git/detect" && method === "POST") {
-      const cfg = getGitHostConfig();
+      const cfg = await getGitHostConfig();
       if (!cfg) return json({ error: "尚未配置 Git 托管" }, 400);
       try {
         const detected = await detectHost(cfg);
-        setGitHostConfig({ ...cfg, detected });
+        await setGitHostConfig({ ...cfg, detected });
         return json({ detected });
       } catch (e) {
         return json({ error: (e as Error).message }, 502);
@@ -380,7 +457,7 @@ export async function handle(req: Request): Promise<Response> {
     const webhookMatch = path.match(/^\/api\/bots\/(dingtalk|feishu)\/webhook$/);
     if (webhookMatch && method === "POST") {
       const raw = await req.text();
-      const cfg = getBotConfig();
+      const cfg = await getBotConfig();
       if (webhookMatch[1] === "dingtalk") {
         if (!cfg.dingtalk.enabled) return json({ error: "钉钉未启用" }, 404);
         const msg = await parseDingTalk(raw, url, cfg);

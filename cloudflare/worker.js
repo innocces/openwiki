@@ -50,6 +50,7 @@ async function route(request, env, ctx) {
       events.push({
         at: Date.now(),
         provider: botMatch[1],
+        bot: url.searchParams.get("bot") || "",
         body: raw,
         headers: {
           "x-lark-request-timestamp": request.headers.get("x-lark-request-timestamp") || "",

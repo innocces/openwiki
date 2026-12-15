@@ -7,6 +7,7 @@ import { handleBotMessage } from "./handler.ts";
 interface RelayEvent {
   at: number;
   provider: "dingtalk" | "feishu";
+  bot?: string;
   body: string;
   headers: Record<string, string>;
 }
@@ -16,7 +17,7 @@ let running = false;
 
 async function pollOnce(): Promise<void> {
   if (running) return;
-  const cfg = getBotConfig();
+  const cfg = await getBotConfig();
   if (!cfg.relay.enabled || !cfg.relay.clientId || !cfg.relay.token) return;
   running = true;
   try {
@@ -33,9 +34,10 @@ async function pollOnce(): Promise<void> {
             ev.body,
             new URL(`${base}/bots/dingtalk/webhook?client=${cfg.relay.clientId}`),
             cfg,
+            ev.bot,
           );
         } else {
-          const parsed = await parseFeishu(ev.body, new Headers(ev.headers ?? {}), cfg);
+          const parsed = await parseFeishu(ev.body, new Headers(ev.headers ?? {}), cfg, ev.bot);
           msg = parsed.message ?? null;
         }
         if (msg) void handleBotMessage(msg);
@@ -64,7 +66,7 @@ export function stopRelay(): void {
 
 /** 配置变更后重新注册（clientId/token 变化时调用） */
 export async function register(): Promise<{ ok: boolean; error?: string; webhookUrls?: Record<string, string> }> {
-  const cfg = getBotConfig();
+  const cfg = await getBotConfig();
   if (!cfg.relay.enabled || !cfg.relay.clientId || !cfg.relay.token) {
     return { ok: false, error: "中转未启用或缺少 clientId/token" };
   }
@@ -82,6 +84,7 @@ export async function register(): Promise<{ ok: boolean; error?: string; webhook
       webhookUrls: {
         dingtalk: `${base}/bots/dingtalk/webhook?client=${cfg.relay.clientId}`,
         feishu: `${base}/bots/feishu/webhook?client=${cfg.relay.clientId}`,
+        note: "为每个机器人单独建 webhook 时，在地址后追加 &bot=<机器人 ID>",
       },
     };
   } catch (e) {

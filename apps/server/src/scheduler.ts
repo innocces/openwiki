@@ -8,12 +8,15 @@ import { ingestLocal, ingestRemote, readFilesCapped } from "./pipeline/ingest.ts
 import { generateStructure, generatePage, type PagePlan } from "./pipeline/llmtask.ts";
 import { indexRepo } from "./pipeline/indexer.ts";
 import { getSetting, setSetting } from "./db.ts";
+import { repoSignature, isAncestor, hasCommonAncestor, commitsForFiles } from "./git/context.ts";
 
 const TRANSIENT_MAX = 3;
 
 let runningJobId: number | null = null;
 let quotaTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+let syncTimer: ReturnType<typeof setInterval> | null = null;
 
 export function start() {
   recover();
@@ -22,11 +25,15 @@ export function start() {
   if (testRec) setSetting("recommended_model", testRec);
   void pollModels(); // 启动即巡检一次
   pollTimer = setInterval(() => void pollModels(), cfg().modelPollIntervalMs);
+  // 自动增量：启动即检查一次，之后每 5 分钟
+  void syncRepos();
+  syncTimer = setInterval(() => void syncRepos(), 5 * 60_000);
   tick();
 }
 
 export function stop() {
   if (pollTimer) clearInterval(pollTimer);
+  if (syncTimer) clearInterval(syncTimer);
   for (const t of quotaTimers.values()) clearTimeout(t);
   quotaTimers = new Map();
 }
@@ -70,6 +77,59 @@ export function tick() {
   if (next) void runJob(next.id);
 }
 
+/** 自动增量：检测指纹变化并入队 enhance；分支回退/分叉时暂停，避免旧分支污染。 */
+async function syncRepos(): Promise<void> {
+  const d = db();
+  const model = getSetting("recommended_model");
+  if (!model) return;
+  const rows = d.prepare(`
+    SELECT id, local_path, git_head, git_branch, git_sync_state, content_sig FROM repo
+    WHERE status='ready' AND auto_sync=1 AND locked=0
+  `).all() as {
+    id: number; local_path: string | null; git_head: string | null;
+    git_branch: string | null; git_sync_state: string | null; content_sig: string | null;
+  }[];
+  for (const r of rows) {
+    if (!r.local_path) continue;
+    const busy = d.prepare(
+      "SELECT id FROM job WHERE repo_id=? AND status IN ('queued','running','waiting_quota') LIMIT 1",
+    ).get(r.id);
+    if (busy) continue;
+    const { head, branch, sig } = repoSignature(r.local_path);
+    if (r.content_sig && sig === r.content_sig) {
+      if (r.git_sync_state !== "ok") d.prepare("UPDATE repo SET git_sync_state='ok' WHERE id=?").run(r.id);
+      continue;
+    }
+    if (!r.content_sig) {
+      d.prepare("UPDATE repo SET git_head=?, git_branch=?, content_sig=?, git_sync_state='ok' WHERE id=?")
+        .run(head, branch, sig, r.id);
+      continue;
+    }
+    if (r.git_head && head && isAncestor(r.local_path, head, r.git_head)) {
+      d.prepare("UPDATE repo SET git_sync_state='regressed' WHERE id=?").run(r.id);
+      console.log(`[scheduler] repo ${r.id} 切回旧提交 ${head.slice(0, 8)}，跳过自动增量`);
+      continue;
+    }
+    if (r.git_head && head && head !== r.git_head && !hasCommonAncestor(r.local_path, head, r.git_head)) {
+      d.prepare("UPDATE repo SET git_sync_state='diverged' WHERE id=?").run(r.id);
+      console.log(`[scheduler] repo ${r.id} HEAD 分叉，暂停自动增量`);
+      continue;
+    }
+    const trigger = commitsForFiles(r.id, []).find((c) => c.hash.startsWith(head)) ??
+      commitsForFiles(r.id, [])[0];
+    const res = d.prepare("INSERT INTO job(repo_id,kind,model,enhance) VALUES(?,?,?,1)").run(r.id, "wiki", model);
+    const jobId = Number(res.lastInsertRowid);
+    d.prepare(`
+      UPDATE repo SET git_head=?, git_branch=?, content_sig=?, git_sync_state='ok',
+        trigger_hash=?, trigger_message=?, last_generated_at=datetime('now') WHERE id=?
+    `).run(head, branch, sig, trigger?.hash ?? head, trigger?.subject ?? "", r.id);
+    publish({ type: "repo:update", repoId: r.id, status: "generating" });
+    publish({ type: "job:update", jobId, status: "queued", progress: {} });
+    console.log(`[scheduler] auto-enhance repo ${r.id}: ${head.slice(0, 8)} ${trigger?.subject ?? ""}`);
+  }
+  tick();
+}
+
 async function runJob(jobId: number) {
   runningJobId = jobId;
   try {
@@ -109,7 +169,16 @@ async function executeJob(jobId: number) {
   }
 
   touch("job", jobId, { status: "done" });
-  d.prepare("UPDATE repo SET status='ready' WHERE id=?").run(job.repo_id);
+  const repoRow = d.prepare("SELECT local_path FROM repo WHERE id=?").get(job.repo_id) as
+    | { local_path: string | null }
+    | undefined;
+  if (repoRow?.local_path) {
+    const { head, branch, sig } = repoSignature(repoRow.local_path);
+    d.prepare("UPDATE repo SET status='ready', git_head=?, git_branch=?, content_sig=?, git_sync_state='ok', last_generated_at=datetime('now') WHERE id=?")
+      .run(head, branch, sig, job.repo_id);
+  } else {
+    d.prepare("UPDATE repo SET status='ready' WHERE id=?").run(job.repo_id);
+  }
   jobEvent(jobId, "done");
   publish({ type: "repo:update", repoId: job.repo_id, status: "ready" });
 }
@@ -141,7 +210,8 @@ async function executeStep(job: JobRow, step: StepRow): Promise<Outcome> {
 }
 
 async function dispatchStep(job: JobRow, step: StepRow, onEvent: NonNullable<RunTaskOptions["onEvent"]>): Promise<string> {
-  const repo = db().prepare("SELECT * FROM repo WHERE id=?").get(job.repo_id) as unknown as RepoRow;
+  const d = db();
+  const repo = d.prepare("SELECT * FROM repo WHERE id=?").get(job.repo_id) as unknown as RepoRow;
   switch (step.kind) {
     case "ingest": {
       const result = repo.source_type === "remote"
@@ -153,7 +223,16 @@ async function dispatchStep(job: JobRow, step: StepRow, onEvent: NonNullable<Run
     }
     case "structure": {
       const ingest = JSON.parse(stepOutput(job.id, "ingest")) as IngestLike;
-      const existing = job.enhance ? (ingest.existingWiki ?? []) : [];
+      // 增量：把上次生成的 wiki 页面也作为升级参考，保留优质内容
+      const dbPages = job.enhance
+        ? (d.prepare(
+            "SELECT title, content_md FROM wiki_page WHERE repo_id=? AND status='done' ORDER BY order_idx LIMIT 14",
+          ).all(repo.id) as { title: string; content_md: string | null }[])
+            .map((p) => ({ path: `wiki/${p.title}`, title: p.title, content: (p.content_md ?? "").slice(0, 6000) }))
+        : [];
+      const seen = new Set(dbPages.map((p) => p.title));
+      const repoPages = job.enhance ? (ingest.existingWiki ?? []).filter((p) => !seen.has(p.title)) : [];
+      const existing = job.enhance ? [...dbPages, ...repoPages] : [];
       const plans = await generateStructure(job.model!, repo.name, ingest.tree, ingest.readme, existing, onEvent);
       persistPlans(repo.id, job.id, plans);
       return JSON.stringify({ pageCount: plans.length, enhanced: existing.length > 0 });

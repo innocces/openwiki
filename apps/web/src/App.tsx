@@ -303,6 +303,10 @@ export function App() {
             onChanged={() => void refreshRepos()}
             onOpen={(repoId) => setView({ kind: "wiki", repoId })}
             onDeleted={closeDeletedRepo}
+            onBots={(repoId) => {
+              localStorage.setItem("openwiki-bots-repo", String(repoId));
+              setView({ kind: "bots" });
+            }}
           />
         )}
         {view.kind === "setup" && <SetupView />}

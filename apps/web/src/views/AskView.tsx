@@ -1,8 +1,8 @@
 // 知识库问答：基于已生成 wiki 的检索上下文，由免费模型回答。
 import { useEffect, useRef, useState } from "react";
-import { MessageSquare, Send, Sparkles, Trash2 } from "lucide-react";
+import { Brain, FileText, LoaderCircle, MessageSquare, Search, Send, Sparkles, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { api, type Repo } from "../api.ts";
+import { apiStream, type Repo } from "../api.ts";
 import { Markdown } from "../components/Markdown.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -12,6 +12,7 @@ import {
 } from "../components/ui/select.tsx";
 
 interface Message { role: "user" | "assistant"; text: string; sources?: string[] }
+interface Hit { path: string; score: number; preview: string }
 
 const historyKey = (repoId: number) => `openwiki-ask-${repoId}`;
 
@@ -22,6 +23,11 @@ export function AskView({ repos }: { repos: Repo[] }) {
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [stage, setStage] = useState<string | null>(null);
+  const [hits, setHits] = useState<Hit[]>([]);
+  const [thoughts, setThoughts] = useState<string[]>([]);
+  const startedAt = useRef(0);
+  const [elapsed, setElapsed] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,23 +52,44 @@ export function AskView({ repos }: { repos: Repo[] }) {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => setElapsed(Math.round((Date.now() - startedAt.current) / 1000)), 500);
+    return () => clearInterval(timer);
+  }, [busy]);
+
   const ask = async (q: string) => {
     if (!q.trim() || repoId < 0 || busy) return;
     setMessages((prev) => [...prev, { role: "user", text: q }]);
     setQuestion("");
     setBusy(true);
     setError(null);
+    setStage(t("ask.preparing"));
+    setHits([]);
+    setThoughts([]);
+    setElapsed(0);
+    startedAt.current = Date.now();
     try {
-      const d = await api<{ answer: string; sources: string[] }>("/api/qa", {
+      await apiStream("/api/qa/stream", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ repoId, question: q, lang: i18n.language.toLowerCase().startsWith("zh") ? "zh" : "en" }),
+      }, (ev) => {
+        switch (ev.type) {
+          case "stage": setStage(String(ev.text ?? "")); break;
+          case "hits": setHits((ev.hits ?? []) as Hit[]); break;
+          case "thought": setThoughts((prev) => [...prev, String(ev.text ?? "")].slice(-4)); break;
+          case "answer":
+            setMessages((prev) => [...prev, { role: "assistant", text: String(ev.answer ?? ""), sources: (ev.sources ?? []) as string[] }]);
+            break;
+          case "error": setError(String(ev.text ?? "")); break;
+        }
       });
-      setMessages((prev) => [...prev, { role: "assistant", text: d.answer, sources: d.sources }]);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+      setStage(null);
     }
   };
 
@@ -136,7 +163,29 @@ export function AskView({ repos }: { repos: Repo[] }) {
             </div>
           </div>
         ))}
-        {busy && <p className="text-center text-xs text-muted-foreground">{t("ask.thinking")}</p>}
+        {busy && (
+          <div className="rounded-xl border bg-muted/30 p-3 text-xs">
+            <div className="flex items-center gap-2 font-medium text-primary">
+              <LoaderCircle className="size-3.5 animate-spin" />
+              {stage ?? t("ask.thinking")}
+              <span className="ml-auto font-mono text-muted-foreground">{elapsed}s</span>
+            </div>
+            <div className="mt-2 space-y-1 text-muted-foreground">
+              <div className="flex items-center gap-2"><Search className="size-3.5" />{hits.length ? `${hits.length} ${t("ask.hitsFound")}` : t("ask.retrieving")}</div>
+              {hits.slice(0, 4).map((h) => (
+                <div key={h.path} className="flex items-start gap-2 pl-5">
+                  <FileText className="mt-0.5 size-3 shrink-0" />
+                  <span className="min-w-0"><code className="text-primary">{h.path}</code> <span className="opacity-70">{h.preview.slice(0, 90)}…</span></span>
+                </div>
+              ))}
+              {thoughts.length > 0 && (
+                <div className="flex items-start gap-2 pt-1"><Brain className="mt-0.5 size-3.5" />
+                  <span className="min-w-0">{thoughts[thoughts.length - 1]}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
         {error && <p className="text-center text-xs text-destructive">{t("ask.failed", { msg: error })}</p>}
       </div>
 

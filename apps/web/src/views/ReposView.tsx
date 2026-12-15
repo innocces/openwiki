@@ -1,6 +1,6 @@
 // 知识库管理：列出全部知识库，支持锁定/解锁与删除。
 import { useState } from "react";
-import { BookOpenText, Database, Lock, LockOpen, Trash2 } from "lucide-react";
+import { BookOpenText, Bot, Database, Lock, LockOpen, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -13,11 +13,12 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "../components/ui/dialog.tsx";
 
-export function ReposView({ repos, onChanged, onOpen, onDeleted }: {
+export function ReposView({ repos, onChanged, onOpen, onDeleted, onBots }: {
   repos: Repo[];
   onChanged: () => void;
   onOpen: (repoId: number) => void;
   onDeleted: (repoId: number) => void;
+  onBots: (repoId: number) => void;
 }) {
   const { t } = useTranslation();
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -47,6 +48,21 @@ export function ReposView({ repos, onChanged, onOpen, onDeleted }: {
     } finally {
       setExporting(false);
     }
+  };
+
+  const toggleAutoSync = async (repo: Repo) => {
+    setBusyId(repo.id);
+    try {
+      await api(`/api/repos/${repo.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ autoSync: !repo.auto_sync }),
+      });
+      toast.success(repo.auto_sync ? t("repos.autoSyncOff") : t("repos.autoSyncOn"));
+      onChanged();
+    } catch (e) {
+      toast.error(t("repos.lockFailed", { msg: (e as Error).message }));
+    } finally { setBusyId(null); }
   };
 
   const toggleLock = async (repo: Repo) => {
@@ -122,6 +138,8 @@ export function ReposView({ repos, onChanged, onOpen, onDeleted }: {
                         {r.name}
                       </button>
                       {r.locked === 1 && <Badge variant="warning" className="gap-1"><Lock className="size-3" />{t("repos.lockedBadge")}</Badge>}
+                      {r.auto_sync === 1 && <Badge variant="outline" className="gap-1 text-primary"><RefreshCw className="size-3" />{t("repos.autoSync")}</Badge>}
+                      {r.git_head && <span className="font-mono text-[10px] text-muted-foreground">{r.git_head.slice(0, 8)}</span>}
                     </div>
                   </td>
                   <td className="px-4 py-3"><RepoStatusBadge status={r.status} /></td>
@@ -133,6 +151,15 @@ export function ReposView({ repos, onChanged, onOpen, onDeleted }: {
                   <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">{r.created_at}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1.5">
+                      <Button variant="outline" size="sm" onClick={() => onBots(r.id)}><Bot className="size-3.5" />{t("repos.bots")}</Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busyId === r.id}
+                        onClick={() => void toggleAutoSync(r)}
+                      >
+                        <RefreshCw className="size-3.5" />{r.auto_sync === 1 ? t("repos.autoSyncOffShort") : t("repos.autoSyncOnShort")}
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => onOpen(r.id)}>{t("repos.open")}</Button>
                       <Button
                         variant="outline"

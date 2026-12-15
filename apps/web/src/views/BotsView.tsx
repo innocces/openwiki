@@ -1,6 +1,6 @@
 // Bot 协作：机器人接入（钉钉/飞书）+ 中转 + Git PR/MR + 会话管理。
 import { useEffect, useState } from "react";
-import { Bot, Check, CircleStop, Copy, ExternalLink, GitPullRequest, RefreshCw, Save, Settings2 } from "lucide-react";
+import { Bot, Check, CircleHelp, CircleStop, Copy, ExternalLink, GitPullRequest, Plus, RefreshCw, Save, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { api, type Repo } from "../api.ts";
@@ -12,6 +12,7 @@ import { Input } from "../components/ui/input.tsx";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "../components/ui/select.tsx";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog.tsx";
 
 interface BotConfig {
   bindings: { externalId: string; repoId: number; label?: string }[];
@@ -43,13 +44,17 @@ export function BotsView({ repos }: { repos: Repo[] }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [urls, setUrls] = useState<Record<string, string> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [allModels, setAllModels] = useState<{ id: string; provider: string }[]>([]);
+  const preselectedRepo = Number(localStorage.getItem("openwiki-bots-repo") ?? 0);
 
   const load = async () => {
-    const [b, g, s] = await Promise.all([
+    const [b, g, s, m] = await Promise.all([
       api<BotConfig>("/api/settings/bots"),
       api<{ config: GitConfig | null }>("/api/settings/git"),
       api<{ sessions: Session[] }>("/api/bot-sessions"),
+      api<{ models: { id: string; provider: string }[] }>("/api/models/all").catch(() => ({ models: [] })),
     ]);
+    setAllModels(m.models);
     setCfg(b);
     setGit(g.config ?? { provider: "github", token: "", repos: {} });
     setGitJson(JSON.stringify(g.config?.repos ?? {}, null, 2));
@@ -128,6 +133,122 @@ export function BotsView({ repos }: { repos: Repo[] }) {
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><Bot className="size-5" />{t("bots.title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("bots.subtitle")}</p>
       </div>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base"><Bot className="size-4" />{t("bots.configure")}</CardTitle>
+            <CardDescription>{t("bots.configureHint")}</CardDescription>
+          </div>
+          <Dialog>
+            <DialogTrigger asChild><Button variant="outline" size="sm"><CircleHelp className="size-4" />{t("bots.guide")}</Button></DialogTrigger>
+            <DialogContent className="max-h-[80vh] overflow-auto sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>{t("bots.guideTitle")}</DialogTitle>
+                <DialogDescription>{t("bots.guideDesc")}</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3 text-sm">
+                <div>
+                  <p className="font-medium">{t("bots.guideFeishu")}</p>
+                  <a className="text-primary hover:underline" target="_blank" rel="noreferrer" href="https://open.feishu.cn/document/home/introduction-to-custom-app/introduction">https://open.feishu.cn/document/home/introduction-to-custom-app/introduction</a>
+                  <p className="text-xs text-muted-foreground">{t("bots.guideFeishuSteps")}</p>
+                </div>
+                <div>
+                  <p className="font-medium">{t("bots.guideDingtalk")}</p>
+                  <a className="text-primary hover:underline" target="_blank" rel="noreferrer" href="https://open.dingtalk.com/document/orgapp/robot-receive-message">https://open.dingtalk.com/document/orgapp/robot-receive-message</a>
+                  <p className="text-xs text-muted-foreground">{t("bots.guideDingtalkSteps")}</p>
+                </div>
+                <div>
+                  <p className="font-medium">{t("bots.guideStream")}</p>
+                  <p className="text-xs text-muted-foreground">{t("bots.guideStreamDesc")}</p>
+                  <a className="text-xs text-primary hover:underline" target="_blank" rel="noreferrer" href="https://open.feishu.cn/document/cardkit-v1/streaming-updates-openapi-overview">Feishu card streaming</a>
+                  {" · "}
+                  <a className="text-xs text-primary hover:underline" target="_blank" rel="noreferrer" href="https://open.dingtalk.com/document/development/api-streamingupdate">DingTalk AI card streaming</a>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-3">
+            {cfg.bots.map((b, i) => (
+              <div key={b.id} className="space-y-2 rounded-lg border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input placeholder={t("bots.botName")} value={b.name} className="w-40"
+                    onChange={(e) => {
+                      const next = [...cfg.bots]; next[i] = { ...b, name: e.target.value };
+                      setCfg({ ...cfg, bots: next });
+                    }} />
+                  <Select value={b.provider} onValueChange={(v) => {
+                    const next = [...cfg.bots]; next[i] = { ...b, provider: v as typeof b.provider };
+                    setCfg({ ...cfg, bots: next });
+                  }}>
+                    <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="dingtalk">{t("bots.dingtalk")}</SelectItem>
+                      <SelectItem value="feishu">{t("bots.feishu")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select value={b.scope} onValueChange={(v) => {
+                    const next = [...cfg.bots]; next[i] = { ...b, scope: v as typeof b.scope };
+                    setCfg({ ...cfg, bots: next });
+                  }}>
+                    <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="global">{t("bots.scopeGlobal")}</SelectItem>
+                      <SelectItem value="bound">{t("bots.scopeBound")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Select value={b.model || "__default"} onValueChange={(v) => {
+                    const next = [...cfg.bots]; next[i] = { ...b, model: v === "__default" ? undefined : v };
+                    setCfg({ ...cfg, bots: next });
+                  }}>
+                    <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__default">{t("bots.modelDefault")}</SelectItem>
+                      {allModels.map((m) => <SelectItem key={m.id} value={m.id}>{m.id}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={b.enabled}
+                    onChange={(e) => { const next = [...cfg.bots]; next[i] = { ...b, enabled: e.target.checked }; setCfg({ ...cfg, bots: next }); }} />{t("bots.enabled")}</label>
+                  <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={b.streaming}
+                    onChange={(e) => { const next = [...cfg.bots]; next[i] = { ...b, streaming: e.target.checked }; setCfg({ ...cfg, bots: next }); }} />{t("bots.streaming")}</label>
+                  <Button variant="ghost" size="sm" onClick={() => setCfg({ ...cfg, bots: cfg.bots.filter((_, j) => j !== i) })}><Trash2 className="size-3" /></Button>
+                </div>
+                {b.scope === "bound" && (
+                  <div className="flex flex-wrap gap-1 pl-1">
+                    {repos.map((r) => (
+                      <button key={r.id} type="button"
+                        className={`rounded-full border px-2 py-0.5 text-xs cursor-pointer ${b.repoIds.includes(r.id) ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground"}`}
+                        onClick={() => {
+                          const ids = b.repoIds.includes(r.id) ? b.repoIds.filter((x) => x !== r.id) : [...b.repoIds, r.id];
+                          const next = [...cfg.bots]; next[i] = { ...b, repoIds: ids };
+                          setCfg({ ...cfg, bots: next });
+                        }}>
+                        {r.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            <Button variant="outline" size="sm" onClick={() => setCfg({ ...cfg, bots: [...cfg.bots, {
+              id: crypto.randomUUID().slice(0, 8), name: t("bots.newBot"), provider: "feishu",
+              scope: "bound", repoIds: preselectedRepo ? [preselectedRepo] : [], enabled: true, streaming: false,
+            }] })}>
+              <Plus className="size-3.5" />{t("bots.addBot")}
+            </Button>
+          </div>
+          <div>
+            <p className="mb-1 text-xs text-muted-foreground">{t("bots.hardRules")}</p>
+            <textarea className="h-24 w-full rounded-md border bg-transparent p-2 text-xs"
+              placeholder={t("bots.hardRulesHint")}
+              value={cfg.hardRules.join("\n")}
+              onChange={(e) => setCfg({ ...cfg, hardRules: e.target.value.split("\n").filter(Boolean) })} />
+          </div>
+          <Button onClick={() => void saveBots()} disabled={busy}><Save className="size-4" />{t("bots.save")}</Button>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -236,7 +357,7 @@ export function BotsView({ repos }: { repos: Repo[] }) {
                 <Button variant="ghost" size="sm" onClick={() => setCfg({ ...cfg, bindings: cfg.bindings.filter((_, j) => j !== i) })}>×</Button>
               </div>
             ))}
-            <Button variant="outline" size="sm" onClick={() => setCfg({ ...cfg, bindings: [...cfg.bindings, { externalId: "", repoId: repos[0]?.id ?? 0 }] })}>
+            <Button variant="outline" size="sm" onClick={() => setCfg({ ...cfg, bindings: [...cfg.bindings, { externalId: "", repoId: preselectedRepo || repos[0]?.id || 0 }] })}>
               + {t("bots.addBinding")}
             </Button>
           </div>

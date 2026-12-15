@@ -9,6 +9,13 @@ export interface SearchHit {
   score: number;
 }
 
+/** 全能机器人：跨所有已就绪知识库检索并合并 */
+export async function searchAll(query: string, limit = 20): Promise<SearchHit[]> {
+  const repos = db().prepare("SELECT id FROM repo WHERE status='ready'").all() as { id: number }[];
+  const groups = await Promise.all(repos.map((r) => searchRepo(r.id, query, limit)));
+  return groups.flat().sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
 export async function searchRepo(repoId: number, query: string, limit = 20): Promise<SearchHit[]> {
   const ftsHits: SearchHit[] = (ftsSearch(repoId, query, limit) as { id: number; path: string; content: string; rank: number }[]).map((row) => {
     // bm25 越小越相关，转为分数

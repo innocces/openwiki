@@ -1,21 +1,25 @@
 // 机器人入口：绑定校验 → 专业问答 → 可选修复 →（用户确认后）创建 PR/MR。
 import { getSetting } from "../db.ts";
-import { searchRepo } from "../search.ts";
+import { searchRepo, searchAll } from "../search.ts";
 import { analyzeQuestion, generateFix } from "./answer.ts";
 import { getBotConfig, getGitHostConfig, repoForExternal } from "./config.ts";
 import type { BotMessage } from "./adapters.ts";
 import {
   createSession, getSession, parseChoice, pendingSession, renderAnswer, updateSession,
 } from "./session.ts";
-import { formatGitContext } from "../git/context.ts";
+import { formatGitContext, projectConventions } from "../git/context.ts";
 import { createPullRequest } from "../git/host.ts";
 
 export async function handleBotMessage(msg: BotMessage): Promise<void> {
-  const repoId = repoForExternal(msg.externalId);
-  if (!repoId) {
+  const cfg = await getBotConfig();
+  const bot = cfg.bots.find((b) => b.id === msg.botId);
+  const repoId = await repoForExternal(msg.externalId, msg.botId);
+  const globalScope = bot?.scope === "global";
+  if (!repoId && !globalScope) {
     await msg.reply("未绑定知识库。请在 OpenWiki「Bot 协作」配置中把当前会话绑定到某个知识库。");
     return;
   }
+  const effectiveRepo = repoId ?? 0;
 
   // 会话延续：仅当用户明确选择方案时才继续；否则一律视为新问题（一次性回答即停止）
   const pending = pendingSession(msg.externalId);
@@ -32,30 +36,31 @@ export async function handleBotMessage(msg: BotMessage): Promise<void> {
     }
   }
 
-  const model = getSetting("recommended_model");
+  const model = bot?.model || getSetting("recommended_model");
   if (!model) {
     await msg.reply("暂无可用模型，请先在 OpenWiki「模型管理」选择推荐模型。");
     return;
   }
 
-  const hits = await searchRepo(repoId, msg.text, 12);
+  await msg.status("正在检索知识库并分析问题…").catch(() => {});
+  const hits = globalScope ? await searchAll(msg.text, 12) : await searchRepo(effectiveRepo, msg.text, 12);
   const ctx = hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n");
-  const gitContext = formatGitContext(repoId, hits.map((h) => h.path));
-  const style = getBotConfig().style;
+  const gitContext = effectiveRepo ? formatGitContext(effectiveRepo, hits.map((h) => h.path)) : "";
   const analysis = await analyzeQuestion({
     model,
-    repoName: `repo#${repoId}`,
+    repoName: globalScope ? "全部知识库" : `repo#${effectiveRepo}`,
     question: msg.text,
     context: ctx,
     gitContext,
     lang: msg.lang,
+    hardRules: cfg.hardRules,
   });
-  const answer = style === "concise"
+  const answer = cfg.style === "concise"
     ? analysis.answer.split("\n").slice(0, 12).join("\n")
     : analysis.answer;
 
   const session = createSession({
-    repoId,
+    repoId: effectiveRepo,
     provider: msg.provider,
     externalId: msg.externalId,
     issueRef: msg.issueRef,
@@ -78,7 +83,7 @@ export async function confirmFix(
     await reply(message);
     return { ok: false, message };
   }
-  const cfg = getGitHostConfig();
+  const cfg = await getGitHostConfig();
   if (!cfg) {
     const message = "未配置 Git 托管（GitHub/GitLab），无法创建 PR/MR。";
     await reply(message);
@@ -90,15 +95,31 @@ export async function confirmFix(
     if (!model) throw new Error("无可用模型");
     const hits = await searchRepo(s.repo_id, s.question, 12);
     const ctx = hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n");
+    const botCfg = await getBotConfig();
+    const botModel = botCfg.bots.find((b) => b.id === s.provider)?.model;
     const fix = await generateFix({
-      model,
+      model: botModel || model,
       repoName: `repo#${s.repo_id}`,
       question: s.question,
       option,
       context: ctx,
       gitContext: formatGitContext(s.repo_id, option.files.length ? option.files : hits.map((h) => h.path)),
       lang: "zh",
+      hardRules: botCfg.hardRules,
+      conventions: projectConventions(s.repo_id),
     });
+    const description = [
+      `## 问题来源`,
+      `机器人（${s.provider}，会话 #${s.id}）收到提问：${s.question}`,
+      `## 分析过程`, fix.analysis || "见下方定位原因与实现。",
+      `## 定位原因`, fix.rootCause || fix.summary,
+      `## 修改思路`, fix.approach || option.description,
+      `## 最终实现`, `${fix.summary}\n改动文件：\`${fix.path}\``,
+      `## 涉及范围`, fix.scope || fix.path,
+      `## 回归测试建议`, fix.tests || "请按项目现有测试命令回归，并人工复核差异。",
+      `## 会话上下文`, `原回答：\n${(s.answer ?? "").slice(0, 2000)}`,
+      `\n> 由 OpenWiki 基于知识库问答生成，请人工复核后合并。`,
+    ].join("\n\n");
     const pr = await createPullRequest({
       cfg,
       repoId: s.repo_id,
@@ -106,7 +127,7 @@ export async function confirmFix(
       path: fix.path,
       content: fix.content,
       title: `[OpenWiki] ${option.title}`,
-      description: `问题：${s.question}\n\n方案：${option.description}\n\n改动：${fix.summary}`,
+      description,
     });
     updateSession(sessionId, { state: "pr_created", pr_url: pr.url });
     const message = `已创建 ${cfg.provider === "github" ? "PR" : "MR"}：${pr.url}\n分支：\`${pr.branch}\`\n请人工复核后合并。`;

@@ -87,6 +87,11 @@ export interface Repo {
   status: string;
   /** 1=锁定：禁止删除与重新生成 */
   locked: number;
+  /** 1=自动检测仓库变化并增量生成 */
+  auto_sync?: number;
+  git_head?: string | null;
+  content_sig?: string | null;
+  last_generated_at?: string | null;
   created_at: string;
 }
 
@@ -146,6 +151,42 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(msg);
   }
   return await r.json() as T;
+}
+
+/** NDJSON 流式请求：浏览器逐行读取；桌面端由 ow_fetch 缓冲后逐行回放。 */
+export async function apiStream(
+  path: string,
+  init: RequestInit,
+  onEvent: (ev: Record<string, unknown>) => void,
+): Promise<void> {
+  const base = await resolveBase();
+  const headers = new Headers(init.headers);
+  headers.set("accept", "application/x-ndjson");
+  const handleLine = (line: string) => {
+    const s = line.trim();
+    if (s) { try { onEvent(JSON.parse(s) as Record<string, unknown>); } catch { /* ignore */ } }
+  };
+  if (isDesktop()) {
+    const r = await desktopFetch(`${base}${path}`, { ...init, headers });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    (await r.text()).split("\n").forEach(handleLine);
+    return;
+  }
+  const r = await fetch(`${base}${path}`, { ...init, headers });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const reader = r.body?.getReader();
+  if (!reader) { (await r.text()).split("\n").forEach(handleLine); return; }
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop() ?? "";
+    lines.forEach(handleLine);
+  }
+  handleLine(buf);
 }
 
 export async function openEvents(onEvent: (ev: Record<string, unknown>) => void): Promise<() => void> {

@@ -44,7 +44,8 @@ export function WikiView({ repoId, repos, eventLog }: {
   const [steps, setSteps] = useState<Step[]>([]);
   const [tick, setTick] = useState(0);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [showGraph, setShowGraph] = useState(false);
+  const [leftTab, setLeftTab] = useState<"toc" | "graph" | "git">("toc");
+  const [gitInfo, setGitInfo] = useState<{ commits: { hash: string; date: string; subject: string }[]; triggerHash: string } | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [findText, setFindText] = useState("");
   const graphRef = useRef<HTMLDivElement>(null);
@@ -122,7 +123,7 @@ export function WikiView({ repoId, repos, eventLog }: {
 
   // 知识图谱：用 Mermaid 展示页面的父子关系
   useEffect(() => {
-    if (!showGraph || !detail?.pages.length || !graphRef.current) return;
+    if (leftTab !== "graph" || !detail?.pages.length || !graphRef.current) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -153,14 +154,22 @@ export function WikiView({ repoId, repos, eventLog }: {
               ?? [...idToKey].find(([id]) => el.id.includes(id))?.[1];
             if (pageKey) {
               el.style.cursor = "pointer";
-              el.onclick = () => { setActivePage(pageKey); setShowGraph(false); };
+              el.onclick = () => { setActivePage(pageKey); setLeftTab("toc"); };
             }
           }
         }
       } catch { /* 渲染失败时保留空容器 */ }
     })();
     return () => { cancelled = true; };
-  }, [showGraph, detail?.pages, lang]);
+  }, [leftTab, detail?.pages, lang]);
+
+  // Git 树：展示近期提交，并高亮触发本次增量的提交
+  useEffect(() => {
+    if (leftTab !== "git" || repoId < 0) return;
+    void api<{ commits: { hash: string; date: string; subject: string }[]; triggerHash: string }>(
+      `/api/repos/${repoId}/commits`,
+    ).then(setGitInfo).catch(() => setGitInfo(null));
+  }, [leftTab, repoId]);
 
   // 左右方向键翻页（不在输入框内时）
   useEffect(() => {
@@ -248,14 +257,39 @@ export function WikiView({ repoId, repos, eventLog }: {
           <RepoStatusBadge status={repo.status} />
         </div>
         <div className="flex gap-1 px-3 pb-2">
-          <Button size="sm" variant={showGraph ? "outline" : "default"} className="flex-1" onClick={() => setShowGraph(false)}>
+          <Button size="sm" variant={leftTab === "toc" ? "default" : "outline"} className="flex-1" onClick={() => setLeftTab("toc")}>
             {t("wiki.tocTab")}
           </Button>
-          <Button size="sm" variant={showGraph ? "default" : "outline"} className="flex-1" onClick={() => setShowGraph(true)}>
+          <Button size="sm" variant={leftTab === "graph" ? "default" : "outline"} className="flex-1" onClick={() => setLeftTab("graph")}>
             {t("wiki.graphTab")}
+          </Button>
+          <Button size="sm" variant={leftTab === "git" ? "default" : "outline"} className="flex-1" onClick={() => setLeftTab("git")}>
+            Git
           </Button>
         </div>
         <ScrollArea className="flex-1 px-3">
+          {leftTab === "git" ? (
+            <div className="space-y-2 pb-4 text-xs">
+              <p className="font-medium text-foreground">{t("wiki.gitTree")}</p>
+              {!gitInfo?.commits.length && <p className="text-muted-foreground">{t("wiki.noCommits")}</p>}
+              {gitInfo?.commits.map((c) => {
+                const triggered = gitInfo.triggerHash && c.hash.startsWith(gitInfo.triggerHash);
+                return (
+                  <div key={c.hash} className={cn(
+                    "rounded-md border p-2",
+                    triggered && "border-primary bg-primary/10 text-foreground",
+                  )}>
+                    <div className="flex items-center gap-2">
+                      <code className="font-mono text-[11px]">{c.hash.slice(0, 8)}</code>
+                      <span className="text-muted-foreground">{c.date}</span>
+                      {triggered && <Badge className="ml-auto text-[10px]">{t("wiki.triggeredSync")}</Badge>}
+                    </div>
+                    <p className="mt-1 break-words">{c.subject}</p>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
           <nav className="space-y-0.5 pb-4">
             {(() => {
               const topPages = detail.pages.filter(
@@ -313,6 +347,7 @@ export function WikiView({ repoId, repos, eventLog }: {
             })()}
             {detail.pages.length === 0 && <p className="px-2 py-4 text-xs text-muted-foreground">{t("wiki.structurePending")}</p>}
           </nav>
+          )}
         </ScrollArea>
         {job && (
           <JobPanel
@@ -328,8 +363,8 @@ export function WikiView({ repoId, repos, eventLog }: {
 
       {/* 内容 */}
       <ScrollArea className="flex-1">
-        <div className={cn("mx-auto px-10 py-8", showGraph ? "max-w-5xl" : "max-w-3xl")}>
-          {showGraph ? (
+        <div className={cn("mx-auto px-10 py-8", leftTab === "graph" ? "max-w-5xl" : "max-w-3xl")}>
+          {leftTab === "graph" ? (
             <>
               <h1 className="text-2xl font-semibold tracking-tight">{t("wiki.graphTab")}</h1>
               <p className="mt-1 text-sm text-muted-foreground">{t("wiki.graphHint")} · {t("wiki.graphClickHint")}</p>

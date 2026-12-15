@@ -124,6 +124,45 @@ export async function fetchFreeModels(): Promise<{ models: ModelInfo[]; recommen
   return { models: free, recommended: recommend(free) };
 }
 
+/** 用户全部可用模型（含已配置 provider，如 nvidia/xxx），供机器人选择 */
+export async function listAllModels(): Promise<ModelInfo[]> {
+  const models = await listModels();
+  try {
+    const p = new Deno.Command(CLI, { args: ["models"] });
+    const out = await p.output();
+    const lines = new TextDecoder().decode(out.stdout).split("\n").map((l) => l.trim()).filter(Boolean);
+    const byId = new Map(models.map((m) => [m.id, m]));
+    for (const full of lines) {
+      if (byId.has(full)) continue;
+      const [provider, ...rest] = full.split("/");
+      const id = rest.join("/") || full;
+      byId.set(full, {
+        id: full,
+        provider,
+        name: id,
+        free: isFreeModel(id),
+      });
+    }
+    return [...byId.values()];
+  } catch { return models; }
+}
+
+/** 已集成的 provider 列表（来自 opencode auth list） */
+export async function listProviders(): Promise<{ id: string; connected: boolean }[]> {
+  const ids = new Set<string>();
+  for (const m of await listAllModels()) ids.add(m.provider);
+  try {
+    const p = new Deno.Command(CLI, { args: ["auth", "list"] });
+    const out = await p.output();
+    const text = new TextDecoder().decode(out.stdout);
+    for (const line of text.split("\n")) {
+      const m = /[│|\s]([\w-]+)\s+[│|]/.exec(line);
+      if (m && !/no authenticated/i.test(line)) ids.add(m[1]);
+    }
+  } catch { /* ignore */ }
+  return [...ids].filter(Boolean).map((id) => ({ id, connected: true }));
+}
+
 export async function listModels(): Promise<ModelInfo[]> {
   // 官方清单端点（已验证可用）：limit.context 为上下文长度，cost.*.price===0 为免费判定
   try {
