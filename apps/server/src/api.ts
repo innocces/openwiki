@@ -79,7 +79,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.23",
+        app: "openwiki-server", version: "0.1.24",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -367,14 +367,15 @@ export async function handle(req: Request): Promise<Response> {
               hits: hits.map((h) => ({ path: h.path, score: h.score, preview: h.content.slice(0, 240) })),
             }));
             controller.enqueue(send({ type: "stage", key: "thinking", text: "模型分析中…" }));
-            const m = model || getSetting("recommended_model") || "";
+            const m = model || repoModel(repoId) || getSetting("recommended_model") || "";
             if (!m) throw new Error("无可用模型");
             const answer = await answerQuestion(m, `repo#${repoId}`, question,
               hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n"),
               lang === "en" ? "en" : "zh",
               (e) => {
                 if (e.kind === "status" && e.text) controller.enqueue(send({ type: "thought", text: e.text }));
-              });
+              },
+              await qaHardRules(repoId));
             controller.enqueue(send({ type: "answer", answer, sources: hits.map((h) => h.path) }));
           } catch (e) {
             controller.enqueue(send({ type: "error", text: (e as Error).message }));
@@ -400,9 +401,9 @@ export async function handle(req: Request): Promise<Response> {
       if (!repo) return json({ error: "repo not found" }, 404);
       const hits = await searchRepo(repoId, question, 12);
       const ctx = hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n");
-      const m = model || getSetting("recommended_model") || "";
+      const m = model || repoModel(repoId) || getSetting("recommended_model") || "";
       if (!m) return json({ error: "无可用模型" }, 400);
-      const answer = await answerQuestion(m, repo.name, question, ctx, lang === "en" ? "en" : "zh");
+      const answer = await answerQuestion(m, repo.name, question, ctx, lang === "en" ? "en" : "zh", undefined, await qaHardRules(repoId));
       return json({ answer, sources: hits.map((h) => h.path) });
     }
 
@@ -573,6 +574,17 @@ function corsHeaders(): Record<string, string> {
 function withCors(res: Response): Response {
   for (const [k, v] of Object.entries(corsHeaders())) res.headers.set(k, v);
   return res;
+}
+
+function repoModel(repoId: number): string {
+  const r = db().prepare("SELECT model FROM repo WHERE id=?").get(repoId) as { model: string | null } | undefined;
+  return r?.model ?? "";
+}
+async function qaHardRules(repoId: number): Promise<string[]> {
+  const r = db().prepare("SELECT hard_rules FROM repo WHERE id=?").get(repoId) as { hard_rules: string | null } | undefined;
+  const local = parseJsonArray(r?.hard_rules);
+  const global = (await getBotConfig()).hardRules;
+  return [...global, ...local];
 }
 
 function parseJsonArray(v: unknown): string[] {

@@ -19,10 +19,14 @@ export async function handleBotMessage(msg: BotMessage): Promise<void> {
     await msg.reply("未绑定知识库。请在 OpenWiki「Bot 协作」配置中把当前会话绑定到某个知识库。");
     return;
   }
-  const effectiveRepo = repoId ?? 0;
+  // 全能机器人跨库检索，但会话仍需归属一个知识库（用于记录与后续修复）
+  const firstRepo = db().prepare("SELECT id FROM repo WHERE status='ready' ORDER BY id LIMIT 1").get() as
+    | { id: number }
+    | undefined;
+  const effectiveRepo = repoId ?? firstRepo?.id ?? 0;
 
   // 会话延续：仅当用户明确选择方案时才继续；否则一律视为新问题（一次性回答即停止）
-  const pending = pendingSession(msg.externalId);
+  const pending = pendingSession(msg.externalId, msg.botId);
   if (pending?.options.length) {
     const choice = parseChoice(msg.text, pending.options.length);
     if (choice) {

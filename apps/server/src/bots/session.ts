@@ -67,11 +67,16 @@ export function listSessions(repoId?: number, limit = 50): BotSession[] {
 }
 
 /** 同一会话里最近一个等待确认的问题（仅处理一个，超时或已结束则不再继续） */
-export function pendingSession(externalId: string): BotSession | null {
+/** 同一会话里的未结束问题；按机器人隔离，避免多个机器人串上下文 */
+export function pendingSession(externalId: string, botId?: string): BotSession | null {
+  const botClause = botId ? "AND bot_id=?" : "AND bot_id IS NULL";
+  const params: unknown[] = [externalId];
+  if (botId) params.push(botId);
   const r = db().prepare(`
-    SELECT * FROM bot_session WHERE external_id=? AND state IN ('answered','awaiting_confirm','creating')
+    SELECT * FROM bot_session WHERE external_id=? ${botClause}
+      AND state IN ('answered','awaiting_confirm','creating')
       AND created_at >= datetime('now','-30 minutes') ORDER BY id DESC LIMIT 1
-  `).get(externalId);
+  `).get(...params);
   return r ? row(r) : null;
 }
 

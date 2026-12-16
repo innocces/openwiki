@@ -154,12 +154,15 @@ export async function answerQuestion(
   contextChunks: string,
   lang: "zh" | "en" = "zh",
   onEvent?: RunTaskOptions["onEvent"],
+  hardRules: string[] = [],
 ): Promise<string> {
+  const rules = hardRules.filter(Boolean).map((r) => `- ${r}`).join("\n");
   const prompt = `基于以下从仓库「${repoName}」检索到的源码片段回答问题。
 只依据给出内容作答，内容不足时明确说明。引用来源时给出文件路径。${
     lang === "en" ? "Answer in English." : "用中文回答。"
   }
 
+${rules ? `## 必须遵守的硬规则（最高优先级）\n${rules}\n` : ""}
 ## 检索片段
 ${contextChunks.slice(0, 40_000)}
 
