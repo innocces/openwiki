@@ -117,14 +117,14 @@ export function ReposView({ repos, onChanged, onOpen, onDeleted, onBots }: {
         </div>
       ) : (
         <div className="mt-6 overflow-hidden rounded-xl border">
-          <table className="w-full text-sm">
+          <table className="w-full table-fixed text-sm">
             <thead className="bg-muted/50 text-xs text-muted-foreground">
               <tr>
-                <th className="px-4 py-2.5 text-left font-medium">{t("repos.name")}</th>
-                <th className="px-4 py-2.5 text-left font-medium">{t("repos.status")}</th>
-                <th className="px-4 py-2.5 text-left font-medium">{t("repos.source")}</th>
-                <th className="whitespace-nowrap px-4 py-2.5 text-left font-medium">{t("repos.created")}</th>
-                <th className="px-4 py-2.5 text-right font-medium">{t("repos.actions")}</th>
+                <th className="w-[24%] px-3 py-2.5 text-left font-medium">{t("repos.name")}</th>
+                <th className="w-[12%] px-3 py-2.5 text-left font-medium">{t("repos.status")}</th>
+                <th className="w-[24%] px-3 py-2.5 text-left font-medium">{t("repos.source")}</th>
+                <th className="w-[16%] whitespace-nowrap px-3 py-2.5 text-left font-medium">{t("repos.created")}</th>
+                <th className="w-[24%] px-3 py-2.5 text-right font-medium">{t("repos.actions")}</th>
               </tr>
             </thead>
             <tbody>
