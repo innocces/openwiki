@@ -1,5 +1,5 @@
 // 机器人入口：绑定校验 → 专业问答 → 可选修复 →（用户确认后）创建 PR/MR。
-import { getSetting } from "../db.ts";
+import { db, getSetting } from "../db.ts";
 import { searchRepo, searchAll } from "../search.ts";
 import { analyzeQuestion, generateFix } from "./answer.ts";
 import { getBotConfig, getGitHostConfig, repoForExternal } from "./config.ts";
@@ -36,7 +36,13 @@ export async function handleBotMessage(msg: BotMessage): Promise<void> {
     }
   }
 
-  const model = bot?.model || getSetting("recommended_model");
+  const repoSettings = effectiveRepo ? db().prepare("SELECT model, hard_rules, bot_config FROM repo WHERE id=?").get(effectiveRepo) as
+    | { model: string | null; hard_rules: string | null; bot_config: string | null }
+    | undefined : undefined;
+  let repoBot: Record<string, unknown> = {};
+  try { repoBot = JSON.parse(repoSettings?.bot_config ?? "{}") as Record<string, unknown>; } catch { /* ignore */ }
+  const repoRules = (() => { try { const a = JSON.parse(repoSettings?.hard_rules ?? "[]"); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } })();
+  const model = bot?.model || String(repoBot.model ?? "") || repoSettings?.model || getSetting("recommended_model");
   if (!model) {
     await msg.reply("暂无可用模型，请先在 OpenWiki「模型管理」选择推荐模型。");
     return;
@@ -53,7 +59,7 @@ export async function handleBotMessage(msg: BotMessage): Promise<void> {
     context: ctx,
     gitContext,
     lang: msg.lang,
-    hardRules: cfg.hardRules,
+    hardRules: [...cfg.hardRules, ...repoRules],
   });
   const answer = cfg.style === "concise"
     ? analysis.answer.split("\n").slice(0, 12).join("\n")

@@ -32,6 +32,10 @@ export async function initDb(config: Config): Promise<DbAdapter> {
     try { _db.exec(`ALTER TABLE repo ADD COLUMN ${col} TEXT`); } catch { /* 列已存在 */ }
   }
   try { _db.exec("ALTER TABLE repo ADD COLUMN auto_sync INTEGER NOT NULL DEFAULT 1"); } catch { /* 列已存在 */ }
+  // 单知识库独立设置：模型覆盖、硬规则、Bot 绑定、Agent 工具、基线分支
+  for (const col of ["model", "hard_rules", "bot_config", "agent_tools", "baseline_branch"]) {
+    try { _db.exec(`ALTER TABLE repo ADD COLUMN ${col} TEXT`); } catch { /* 列已存在 */ }
+  }
   // 机器人问答会话：单个问题单个处理，按引用 id 串联上下文
   _db.exec(`
     CREATE TABLE IF NOT EXISTS bot_session (

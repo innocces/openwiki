@@ -92,9 +92,11 @@ export function SetupView() {
           <tbody>
             {tools.map((tool) => (
               <tr key={tool.tool} className="border-t border-border/60">
-                <td className="px-4 py-3 font-medium">
-                  {tool.name}
-                  {tool.required && <Badge variant="destructive" className="ml-2">{t("setup.required")}</Badge>}
+                <td className="whitespace-nowrap px-4 py-3 font-medium">
+                  <span className="inline-flex items-center gap-2 align-middle">
+                    {tool.name}
+                    {tool.required && <Badge variant="destructive" className="shrink-0">{t("setup.required")}</Badge>}
+                  </span>
                 </td>
                 <td className="px-4 py-3">
                   {tool.ok ? <Badge variant="success">{t("setup.installed")}</Badge> : <Badge variant="warning">{t("setup.missingLabel")}</Badge>}

@@ -7,7 +7,7 @@ export type Lang = (typeof LANGS)[number];
 export const LANG_KEY = "openwiki-lang";
 
 const zhCN = {
-  common: { cancel: "取消", close: "关闭", retry: "重试", loading: "加载中…" },
+  common: { cancel: "取消", close: "关闭", retry: "重试", loading: "加载中…", saved: "已保存" },
   theme: {
     title: "外观主题",
     desc: "选择明暗模式与强调色，设置保存在本地。",
@@ -122,6 +122,24 @@ const zhCN = {
     mermaidSource: "查看图表源码",
     downloadSvg: "下载 SVG",
     downloadPng: "下载 PNG",
+  },
+  repoSettings: {
+    title: "知识库设置",
+    subtitle: "单独配置该知识库的模型、Git 基线、Bot、硬规则与 Agent 工具。",
+    model: "生成/问答模型",
+    git: "Git 基线与增量",
+    gitHint: "自动检测提交变化；切回旧提交或分叉会暂停，避免污染。",
+    baselineBranch: "目标分支",
+    syncState: "同步状态",
+    checkNow: "检查更新",
+    checked: "已触发检查",
+    acceptBaseline: "接受当前为基线",
+    baselineSet: "基线已更新",
+    bot: "Bot 绑定",
+    agentTools: "本地 Agent 工具",
+    agentToolsHint: "支持 CLI / opencode service / daemon；凭据由各工具自行管理。",
+    notFound: "未检测到",
+    testTool: "测试连接",
   },
   bots: {
     title: "Bot 协作",
@@ -339,7 +357,7 @@ const zhCN = {
 };
 
 const en = {
-  common: { cancel: "Cancel", close: "Close", retry: "Retry", loading: "Loading…" },
+  common: { cancel: "Cancel", close: "Close", retry: "Retry", loading: "Loading…", saved: "Saved" },
   theme: {
     title: "Appearance",
     desc: "Choose a light/dark mode and accent color. Saved locally.",
@@ -454,6 +472,24 @@ const en = {
     mermaidSource: "View diagram source",
     downloadSvg: "Download SVG",
     downloadPng: "Download PNG",
+  },
+  repoSettings: {
+    title: "Wiki settings",
+    subtitle: "Configure this wiki's model, Git baseline, bot, hard rules and agent tools.",
+    model: "Generation / Q&A model",
+    git: "Git baseline & increment",
+    gitHint: "Detects commit changes; regressing to an older commit or divergence pauses sync.",
+    baselineBranch: "Target branch",
+    syncState: "Sync state",
+    checkNow: "Check now",
+    checked: "Check triggered",
+    acceptBaseline: "Accept current as baseline",
+    baselineSet: "Baseline updated",
+    bot: "Bot binding",
+    agentTools: "Local agent tools",
+    agentToolsHint: "CLI / opencode service / daemon; credentials stay with each tool.",
+    notFound: "Not found",
+    testTool: "Test connection",
   },
   bots: {
     title: "Bot workspace",

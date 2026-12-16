@@ -20,6 +20,7 @@ import { SetupView } from "./views/SetupView.tsx";
 import { LicensesView } from "./views/LicensesView.tsx";
 import { ReposView } from "./views/ReposView.tsx";
 import { BotsView } from "./views/BotsView.tsx";
+import { WikiSettingsView } from "./views/WikiSettingsView.tsx";
 import { AskView } from "./views/AskView.tsx";
 import { AddRepoDialog } from "./views/AddRepoDialog.tsx";
 import { checkForUpdate, downloadAndInstall, type UpdateInfo, type DownloadProgress } from "./updater.ts";
@@ -39,7 +40,8 @@ export type View =
   | { kind: "repos" }
   | { kind: "setup" }
   | { kind: "licenses" }
-  | { kind: "bots" };
+  | { kind: "bots" }
+  | { kind: "repoSettings"; repoId: number };
 
 function fmtBytes(n: number): string {
   if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
@@ -303,15 +305,20 @@ export function App() {
             onChanged={() => void refreshRepos()}
             onOpen={(repoId) => setView({ kind: "wiki", repoId })}
             onDeleted={closeDeletedRepo}
-            onBots={(repoId) => {
-              localStorage.setItem("openwiki-bots-repo", String(repoId));
-              setView({ kind: "bots" });
-            }}
+            onBots={(repoId) => setView({ kind: "repoSettings", repoId })}
           />
         )}
         {view.kind === "setup" && <SetupView />}
         {view.kind === "licenses" && <LicensesView />}
         {view.kind === "bots" && <BotsView repos={repos} />}
+        {view.kind === "repoSettings" && (
+          <WikiSettingsView
+            repoId={view.repoId}
+            repos={repos}
+            onBack={() => setView({ kind: "repos" })}
+            onChanged={() => void refreshRepos()}
+          />
+        )}
       </main>
 
       {adding && (

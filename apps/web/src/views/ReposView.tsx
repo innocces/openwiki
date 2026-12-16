@@ -9,6 +9,7 @@ import { api, type Repo } from "../api.ts";
 import { RepoStatusBadge } from "../App.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { cn } from "../lib/utils.ts";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "../components/ui/dialog.tsx";
@@ -149,36 +150,44 @@ export function ReposView({ repos, onChanged, onOpen, onDeleted, onBots }: {
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">{r.created_at}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1.5">
-                      <Button variant="outline" size="sm" onClick={() => onBots(r.id)}><Bot className="size-3.5" />{t("repos.bots")}</Button>
+                  <td className="px-3 py-3">
+                    <div className="flex flex-nowrap items-center justify-end gap-1">
+                      <Button variant="outline" size="icon-sm" title={t("repos.bots")} aria-label={t("repos.bots")} onClick={() => onBots(r.id)}>
+                        <Bot className="size-3.5" />
+                      </Button>
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="icon-sm"
+                        title={r.auto_sync === 1 ? t("repos.autoSyncOff") : t("repos.autoSyncOn")}
+                        aria-label={r.auto_sync === 1 ? t("repos.autoSyncOff") : t("repos.autoSyncOn")}
                         disabled={busyId === r.id}
                         onClick={() => void toggleAutoSync(r)}
                       >
-                        <RefreshCw className="size-3.5" />{r.auto_sync === 1 ? t("repos.autoSyncOffShort") : t("repos.autoSyncOnShort")}
+                        <RefreshCw className={cn("size-3.5", r.auto_sync === 1 && "text-primary")} />
                       </Button>
-                      <Button variant="outline" size="sm" onClick={() => onOpen(r.id)}>{t("repos.open")}</Button>
+                      <Button variant="outline" size="icon-sm" title={t("repos.open")} aria-label={t("repos.open")} onClick={() => onOpen(r.id)}>
+                        <BookOpenText className="size-3.5" />
+                      </Button>
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="icon-sm"
+                        title={r.locked === 1 ? t("repos.unlock") : t("repos.lock")}
+                        aria-label={r.locked === 1 ? t("repos.unlock") : t("repos.lock")}
                         disabled={busyId === r.id}
                         onClick={() => void toggleLock(r)}
                       >
-                        {r.locked === 1 ? <LockOpen /> : <Lock />}
-                        {r.locked === 1 ? t("repos.unlock") : t("repos.lock")}
+                        {r.locked === 1 ? <LockOpen className="size-3.5" /> : <Lock className="size-3.5" />}
                       </Button>
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="icon-sm"
                         disabled={r.locked === 1}
                         title={r.locked === 1 ? t("repos.deleteLocked") : t("repos.delete")}
+                        aria-label={r.locked === 1 ? t("repos.deleteLocked") : t("repos.delete")}
                         className="text-destructive hover:text-destructive"
                         onClick={() => setDeleting(r)}
                       >
-                        <Trash2 />
+                        <Trash2 className="size-3.5" />
                       </Button>
                     </div>
                   </td>

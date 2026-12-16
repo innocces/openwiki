@@ -23,6 +23,7 @@ import { getSession, listSessions, updateSession } from "./bots/session.ts";
 import { detectHost } from "./git/host.ts";
 import { register as registerRelay } from "./bots/relay.ts";
 import { commitsForFiles, repoSignature } from "./git/context.ts";
+import { detectAgentTools, probeAgentTool } from "./agent/tools.ts";
 
 export async function handle(req: Request): Promise<Response> {
   // CORS：桌面 webview（tauri://localhost）跨源访问 sidecar 必需
@@ -78,7 +79,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.20",
+        app: "openwiki-server", version: "0.1.21",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -97,6 +98,16 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/models" && method === "GET") {
       const { models, recommended } = await refreshModelsNow();
       return json({ models, recommended });
+    }
+    if (path === "/api/agent-tools" && method === "GET") {
+      return json({ tools: detectAgentTools() });
+    }
+    const agentProbe = path.match(/^\/api\/repos\/(\d+)\/agent-tools\/test$/);
+    if (agentProbe && method === "POST") {
+      const id = Number(agentProbe[1]);
+      const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+      const cfg = (body.config ?? body) as Parameters<typeof probeAgentTool>[0];
+      return json(await probeAgentTool(cfg));
     }
     if (path === "/api/models/all" && method === "GET") {
       const [models, providers] = await Promise.all([listAllModels(), listProviders()]);
@@ -155,6 +166,48 @@ export async function handle(req: Request): Promise<Response> {
       db().prepare(`UPDATE repo SET ${sets.join(",")} WHERE id=?`).run(...vals);
       publish({ type: "repo:update", repoId: id, status: "updated" });
       return json({ ok: true });
+    }
+    const settingsMatch = path.match(/^\/api\/repos\/(\d+)\/settings$/);
+    if (settingsMatch) {
+      const id = Number(settingsMatch[1]);
+      if (method === "GET") {
+        const r = db().prepare(`
+          SELECT model, hard_rules, bot_config, agent_tools, baseline_branch,
+                 git_head, git_branch, git_sync_state, content_sig, trigger_hash, trigger_message,
+                 auto_sync, last_generated_at FROM repo WHERE id=?
+        `).get(id) as Record<string, unknown> | undefined;
+        if (!r) return json({ error: "not found" }, 404);
+        return json({
+          model: r.model ?? "",
+          hardRules: parseJsonArray(r.hard_rules),
+          botConfig: parseJsonObject(r.bot_config),
+          agentTools: parseJsonObject(r.agent_tools),
+          baselineBranch: r.baseline_branch ?? "",
+          git: {
+            head: r.git_head, branch: r.git_branch, state: r.git_sync_state,
+            sig: r.content_sig, triggerHash: r.trigger_hash, triggerMessage: r.trigger_message,
+            autoSync: r.auto_sync, lastGeneratedAt: r.last_generated_at,
+          },
+        });
+      }
+      if (method === "PATCH") {
+        const b = await req.json() as {
+          model?: string; hardRules?: string[]; botConfig?: Record<string, unknown>;
+          agentTools?: Record<string, unknown>; baselineBranch?: string;
+        };
+        const sets: string[] = [];
+        const vals: unknown[] = [];
+        if (typeof b.model === "string") { sets.push("model=?"); vals.push(b.model || null); }
+        if (Array.isArray(b.hardRules)) { sets.push("hard_rules=?"); vals.push(JSON.stringify(b.hardRules)); }
+        if (b.botConfig && typeof b.botConfig === "object") { sets.push("bot_config=?"); vals.push(JSON.stringify(b.botConfig)); }
+        if (b.agentTools && typeof b.agentTools === "object") { sets.push("agent_tools=?"); vals.push(JSON.stringify(b.agentTools)); }
+        if (typeof b.baselineBranch === "string") { sets.push("baseline_branch=?"); vals.push(b.baselineBranch || null); }
+        if (!sets.length) return json({ error: "无可更新字段" }, 400);
+        vals.push(id);
+        db().prepare(`UPDATE repo SET ${sets.join(",")} WHERE id=?`).run(...vals);
+        publish({ type: "repo:update", repoId: id, status: "updated" });
+        return json({ ok: true });
+      }
     }
     const commitMatch = path.match(/^\/api\/repos\/(\d+)\/commits$/);
     if (commitMatch && method === "GET") {
@@ -520,6 +573,15 @@ function corsHeaders(): Record<string, string> {
 function withCors(res: Response): Response {
   for (const [k, v] of Object.entries(corsHeaders())) res.headers.set(k, v);
   return res;
+}
+
+function parseJsonArray(v: unknown): string[] {
+  try { const a = JSON.parse(String(v ?? "[]")); return Array.isArray(a) ? a.map(String) : []; }
+  catch { return []; }
+}
+function parseJsonObject(v: unknown): Record<string, unknown> {
+  try { const o = JSON.parse(String(v ?? "{}")); return o && typeof o === "object" && !Array.isArray(o) ? o as Record<string, unknown> : {}; }
+  catch { return {}; }
 }
 
 function json(data: unknown, status = 200): Response {
