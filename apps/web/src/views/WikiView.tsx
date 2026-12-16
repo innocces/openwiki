@@ -12,6 +12,7 @@ import { Markdown } from "../components/Markdown.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "../components/ui/dialog.tsx";
@@ -54,6 +55,8 @@ export function WikiView({ repoId, repos, eventLog }: {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [recommended, setRecommended] = useState<string | null>(null);
   const [pickedModel, setPickedModel] = useState("");
+  const [repoModel, setRepoModel] = useState("");
+  const [allModels, setAllModels] = useState<{ id: string }[]>([]);
   const [retryBusy, setRetryBusy] = useState(false);
 
   const job = detail?.jobs[0] ?? null;
@@ -163,6 +166,15 @@ export function WikiView({ repoId, repos, eventLog }: {
     return () => { cancelled = true; };
   }, [leftTab, detail?.pages, lang]);
 
+  // 单知识库模型覆盖（保存到 repo.settings.model）
+  useEffect(() => {
+    if (repoId < 0) return;
+    void Promise.all([
+      api<{ model: string }>(`/api/repos/${repoId}/settings`),
+      api<{ models: { id: string }[] }>("/api/models/all").catch(() => ({ models: [] })),
+    ]).then(([a, m]) => { setRepoModel(a.model ?? ""); setAllModels(m.models); });
+  }, [repoId]);
+
   // Git 树：展示近期提交，并高亮触发本次增量的提交
   useEffect(() => {
     if (leftTab !== "git" || repoId < 0) return;
@@ -252,9 +264,31 @@ export function WikiView({ repoId, repos, eventLog }: {
     <div className="flex h-full">
       {/* 目录 + 任务面板 */}
       <aside className="flex w-72 shrink-0 flex-col border-r bg-sidebar/50">
-        <div className="flex items-center gap-2 px-4 pt-5 pb-2">
-          <span className="truncate font-semibold">{repo.name}</span>
-          <RepoStatusBadge status={repo.status} />
+        <div className="px-4 pt-5 pb-2">
+          <div className="flex items-center gap-2">
+            <span className="truncate font-semibold">{repo.name}</span>
+            <RepoStatusBadge status={repo.status} />
+          </div>
+          <Select
+            value={repoModel || "__default"}
+            onValueChange={(v) => {
+              const model = v === "__default" ? "" : v;
+              setRepoModel(model);
+              void api(`/api/repos/${repoId}/settings`, {
+                method: "PATCH",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ model }),
+              }).then(() => toast.success(t("wiki.repoModelSaved"))).catch((e) => toast.error((e as Error).message));
+            }}
+          >
+            <SelectTrigger className="mt-2 h-7 w-full text-[11px]" aria-label={t("wiki.repoModel")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__default">{t("wiki.repoModelDefault")}</SelectItem>
+              {allModels.map((m) => <SelectItem key={m.id} value={m.id}>{m.id}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex gap-1 px-3 pb-2">
           <Button size="sm" variant={leftTab === "toc" ? "default" : "outline"} className="flex-1" onClick={() => setLeftTab("toc")}>

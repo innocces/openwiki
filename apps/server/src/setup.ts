@@ -5,7 +5,7 @@
 import { SETUP_STRINGS, type Lang } from "./i18n.ts";
 
 export interface ToolStatus {
-  tool: "deno" | "git" | "opencode";
+  tool: "deno" | "git" | "opencode" | "claude" | "codex" | "pi";
   name: string;
   required: boolean;
   ok: boolean;
@@ -53,6 +53,10 @@ export async function detectTools(lang: Lang = "zh"): Promise<ToolStatus[]> {
   const deno = await detectOne("deno", ["--version"], /(\d+\.\d+\.\d+)/);
   const git = await detectOne("git", ["--version"], /(\d+\.\d+\.\d+)/);
   const opencode = await detectOne("opencode", ["--version"], /(\d+\.\d+\.\d+)/);
+  const optional = ["claude", "codex", "pi"] as const;
+  const optionalResults = await Promise.all(
+    optional.map((t) => detectOne(t, ["--version"], /(\d+\.\d+\.\d+)/)),
+  );
   return [
     {
       tool: "deno", name: s.deno.name, required: false, // 桌面版以内嵌 sidecar 运行，不要求用户装
@@ -70,6 +74,13 @@ export async function detectTools(lang: Lang = "zh"): Promise<ToolStatus[]> {
       why: s.opencode.why,
       installCmd: "curl -fsSL https://opencode.ai/install | bash",
     },
+    ...optional.map((t, i) => ({
+      tool: t,
+      name: (s[t] ?? { name: t }).name,
+      required: false,
+      ...optionalResults[i],
+      why: (s[t] ?? { why: "可选 Agent 工具" }).why,
+    })),
   ];
 }
 

@@ -96,6 +96,8 @@ App 在「Bot 协作」页启用中转并生成 `clientId` / `token` 后，Worke
 
 Agent 工具只探测本机已安装的 CLI，不读取任何工具凭据；凭据仍由各 CLI 自己管理。服务端通过子进程或 service/daemon HTTP 代理执行任务，便于把已有订阅/登录态接入知识库问答与修复流程。
 
+已探测工具（「环境检测」页同样展示状态）：`opencode`、`claude`、`codex`、`pi`（可选，未安装不阻塞）。`pi` 的 `--list-models` 显示它复用 opencode provider 的免费模型（`big-pickle`、`mimo-v2.6-flash-free`、`hy4-flash-free` 等），免费额度与 OpenCode 共用；实测 `pi --print --model big-pickle` 能正常进入模型网关（返回额度提示而非 CLI 错误），说明调用链可用，能否生成取决于当前免费额度。`opencode-go` 订阅专属模型需要对应 workspace 已开通 Go。
+
 ## 界面
 
 「知识库管理」行内操作改为图标按钮（Bot 设置 / 自动增量 / 打开 / 锁定 / 删除），避免窄屏溢出；「环境检测」的「必需」标记与组件名同行显示。

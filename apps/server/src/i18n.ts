@@ -23,6 +23,18 @@ export const SETUP_STRINGS: Record<Lang, Record<string, { name: string; why: str
       name: "OpenCode CLI",
       why: "AI 生成能力来自 opencode 免费模型（免费档必须经其客户端使用）。",
     },
+    claude: {
+      name: "Claude Code CLI",
+      why: "可选 Agent 工具：用于知识库问答/修复时代理执行，使用你自己的登录态。",
+    },
+    codex: {
+      name: "Codex CLI",
+      why: "可选 Agent 工具：支持 daemon 模式代理执行任务。",
+    },
+    pi: {
+      name: "Pi CLI",
+      why: "可选 Agent 工具：复用 opencode 免费模型，支持 rpc / print 模式。",
+    },
   },
   en: {
     deno: {
@@ -33,6 +45,18 @@ export const SETUP_STRINGS: Record<Lang, Record<string, { name: string; why: str
     opencode: {
       name: "OpenCode CLI",
       why: "AI generation is powered by OpenCode free models (free tier must go through its client).",
+    },
+    claude: {
+      name: "Claude Code CLI",
+      why: "Optional agent tool: executes Q&A/fix tasks with your own login.",
+    },
+    codex: {
+      name: "Codex CLI",
+      why: "Optional agent tool: supports daemon-mode task delegation.",
+    },
+    pi: {
+      name: "Pi CLI",
+      why: "Optional agent tool: reuses OpenCode free models via rpc / print mode.",
     },
   },
 };

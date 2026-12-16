@@ -107,10 +107,13 @@ export function SetupView() {
                 </td>
                 <td className="max-w-72 px-4 py-3 text-xs text-muted-foreground">{tool.why}</td>
                 <td className="px-4 py-3 text-right">
-                  {!tool.ok && (
+                  {!tool.ok && ["deno", "git", "opencode"].includes(tool.tool) && (
                     <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void install(tool.tool)}>
                       <Download />{busy === tool.tool ? t("setup.installing") : useMirror ? t("setup.installMirror") : t("setup.install")}
                     </Button>
+                  )}
+                  {!tool.ok && ["claude", "codex", "pi"].includes(tool.tool) && (
+                    <Badge variant="outline">{t("setup.optionalTool")}</Badge>
                   )}
                 </td>
               </tr>
