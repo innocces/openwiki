@@ -29,6 +29,7 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 - **MCP server**: expose generated knowledge bases to Claude Code / opencode / other MCP clients; built-in sandboxed file tools (list / read / search source files), no extra filesystem server — see [docs/mcp.en.md](docs/mcp.en.md)
 - **Bot workspace**: multiple DingTalk/Feishu bots (global or wiki-bound) answer questions from project wikis (code refs + git commit inference) via an outbound-polling Cloudflare Worker relay — no public inbound needed. Status-first streamed replies, AES-256-GCM encrypted secrets with masked API, hard rules, and PR/MRs created only after your confirmation with structured descriptions — see [docs/bots.md](docs/bots.md)
 - **Auto-increment**: repo commit/content fingerprints are checked every 5 minutes to upgrade wikis automatically; regressing to an older commit or a divergence pauses sync to avoid pollution. The wiki "Git" tab highlights the commit that triggered the sync
+- **Per-wiki settings**: configure model, Git baseline, bot binding, hard rules and local agent tools (opencode / Claude / Codex / Pi via CLI, service or daemon) independently for each wiki
 - **i18n**: Simplified Chinese / English UI switcher
 - **Legal info**: third-party licenses, disclaimers and model privacy notices built in
 
