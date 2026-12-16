@@ -55,6 +55,7 @@ export async function initDb(config: Config): Promise<DbAdapter> {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
   `);
+  try { _db.exec("ALTER TABLE bot_session ADD COLUMN bot_id TEXT"); } catch { /* 列已存在 */ }
   return _db;
 }
 

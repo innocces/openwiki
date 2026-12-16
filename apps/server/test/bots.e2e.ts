@@ -20,10 +20,11 @@ Deno.test("e2e: bots — 会话创建/确认解析/停止", async () => {
     ).run();
 
     const plain = createSession({
-      repoId: 1, provider: "dingtalk", externalId: "chat-1", issueRef: "m1",
+      repoId: 1, provider: "dingtalk", botId: "bot-a", externalId: "chat-1", issueRef: "m1",
       question: "这个项目是做什么的？", answer: "一个知识库应用。", options: [],
     });
     assertEquals(plain.state, "answered", "一次性回答后不再等待");
+    assertEquals(plain.bot_id, "bot-a", "机器人 ID 应被记录用于模型/配置路由");
     assert(!renderAnswer(plain).includes("可选处理方案"));
 
     const fix = createSession({

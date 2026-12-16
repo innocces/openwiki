@@ -98,17 +98,21 @@ export async function parseFeishu(
   cfg: BotConfig,
   botId?: string,
 ): Promise<{ challenge?: string; message?: BotMessage }> {
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(raw) as Record<string, unknown>; } catch { return {}; }
   const encryptKey = cfg.feishu.encryptKey;
   if (encryptKey) {
     const ts = headers.get("x-lark-request-timestamp") ?? "";
     const nonce = headers.get("x-lark-request-nonce") ?? "";
     const sig = headers.get("x-lark-signature") ?? "";
     if (!ts || !sig || (await hmacBase64(encryptKey, `${ts}\n${nonce}\n${raw}`)) !== sig) return {};
-  } else {
-    const token = cfg.feishu.verificationToken;
-    if (token && headers.get("x-lark-token") !== token) return {};
   }
-  const body = JSON.parse(raw) as Record<string, unknown>;
+  // 飞书 URL 校验在 body.token 中带 verification token；事件回调可能不带该字段。
+  // 只在出现 token 时校验，避免把合法事件误拒。
+  const token = cfg.feishu.verificationToken;
+  const presented = String(body.token ?? headers.get("x-lark-token") ?? "");
+  if (token && presented && presented !== token) return {};
+  if (body.type === "url_verification" && token && presented !== token) return {};
   if (body.type === "url_verification") return { challenge: String(body.challenge ?? "") };
   const header = body.header as { event_id?: string; event_type?: string } | undefined;
   if (header?.event_type !== "im.message.receive_v1") return {};

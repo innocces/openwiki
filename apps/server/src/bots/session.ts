@@ -8,6 +8,7 @@ export interface BotSession {
   id: number;
   repo_id: number;
   provider: string;
+  bot_id: string | null;
   external_id: string | null;
   issue_ref: string | null;
   question: string;
@@ -26,6 +27,7 @@ function row(r: Record<string, unknown>): BotSession {
   try { options = JSON.parse(String(r.options_json ?? "[]")) as FixOption[]; } catch { /* ignore */ }
   return {
     id: Number(r.id), repo_id: Number(r.repo_id), provider: String(r.provider),
+    bot_id: r.bot_id ? String(r.bot_id) : null,
     external_id: r.external_id ? String(r.external_id) : null,
     issue_ref: r.issue_ref ? String(r.issue_ref) : null,
     question: String(r.question), answer: r.answer ? String(r.answer) : null,
@@ -38,15 +40,15 @@ function row(r: Record<string, unknown>): BotSession {
 }
 
 export function createSession(opts: {
-  repoId: number; provider: string; externalId: string; issueRef: string;
+  repoId: number; provider: string; botId?: string; externalId: string; issueRef: string;
   question: string; answer: string; options: FixOption[];
 }): BotSession {
   const state: SessionState = opts.options.length ? "awaiting_confirm" : "answered";
   const r = db().prepare(`
-    INSERT INTO bot_session(repo_id, provider, external_id, issue_ref, question, answer, state, options_json)
-    VALUES(?,?,?,?,?,?,?,?)
+    INSERT INTO bot_session(repo_id, provider, bot_id, external_id, issue_ref, question, answer, state, options_json)
+    VALUES(?,?,?,?,?,?,?,?,?)
   `).run(
-    opts.repoId, opts.provider, opts.externalId, opts.issueRef, opts.question, opts.answer,
+    opts.repoId, opts.provider, opts.botId ?? null, opts.externalId, opts.issueRef, opts.question, opts.answer,
     state, JSON.stringify(opts.options),
   );
   return getSession(Number(r.lastInsertRowid))!;

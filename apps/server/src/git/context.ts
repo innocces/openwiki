@@ -41,15 +41,22 @@ export function repoSignature(localPath: string): RepoSignature {
   const head = gitOut(["rev-parse", "HEAD"]);
   const branch = gitOut(["rev-parse", "--abbrev-ref", "HEAD"]);
   const entries: string[] = [];
-  try {
-    for (const e of Deno.readDirSync(root)) {
-      if (["node_modules", ".git", "target", "dist"].includes(e.name)) continue;
-      try {
-        const st = Deno.statSync(resolve(root, e.name));
-        entries.push(`${e.name}:${st.mtime?.getTime() ?? 0}:${st.size}`);
-      } catch { /* ignore */ }
-    }
-  } catch { /* ignore */ }
+  const walk = (dir: string, rel: string, depth: number) => {
+    if (depth > 3 || entries.length >= 800) return;
+    try {
+      for (const e of Deno.readDirSync(dir)) {
+        if (["node_modules", ".git", "target", "dist", ".wrangler"].includes(e.name)) continue;
+        const child = resolve(dir, e.name);
+        const childRel = rel ? `${rel}/${e.name}` : e.name;
+        try {
+          const st = Deno.statSync(child);
+          if (st.isDirectory) walk(child, childRel, depth + 1);
+          else entries.push(`${childRel}:${st.mtime?.getTime() ?? 0}:${st.size}`);
+        } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+  };
+  walk(root, "", 0);
   entries.sort();
   let h = 2166136261;
   for (const ch of entries.join("|")) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }

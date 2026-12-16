@@ -68,6 +68,7 @@ export async function handleBotMessage(msg: BotMessage): Promise<void> {
   const session = createSession({
     repoId: effectiveRepo,
     provider: msg.provider,
+    botId: msg.botId,
     externalId: msg.externalId,
     issueRef: msg.issueRef,
     question: msg.text,
@@ -102,7 +103,7 @@ export async function confirmFix(
     const hits = await searchRepo(s.repo_id, s.question, 12);
     const ctx = hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n");
     const botCfg = await getBotConfig();
-    const botModel = botCfg.bots.find((b) => b.id === s.provider)?.model;
+    const botModel = botCfg.bots.find((b) => b.id === s.bot_id)?.model;
     const fix = await generateFix({
       model: botModel || model,
       repoName: `repo#${s.repo_id}`,
