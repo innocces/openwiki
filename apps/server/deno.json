@@ -1,6 +1,6 @@
 {
   "name": "@openwiki/server",
-  "version": "0.1.26",
+  "version": "0.1.27",
   "exports": "./main.ts",
   "tasks": {
     "dev": "deno run -A --watch --watch-static=static main.ts",

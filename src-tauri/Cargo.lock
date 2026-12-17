@@ -2267,7 +2267,7 @@ dependencies = [
 
 [[package]]
 name = "openwiki"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "reqwest 0.12.28",
  "serde",

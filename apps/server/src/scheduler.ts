@@ -60,6 +60,11 @@ function recover() {
   d.prepare(
     "UPDATE job SET status='queued', resume_at=NULL WHERE status='waiting_quota' AND resume_at <= datetime('now')",
   ).run();
+  // 任务中断后，没有活动任务的知识库回到 ready，否则自动增量再也不会检查它
+  d.prepare(`
+    UPDATE repo SET status='ready' WHERE status IN ('generating','ingested')
+      AND id NOT IN (SELECT repo_id FROM job WHERE status IN ('queued','running','waiting_quota'))
+  `).run();
 }
 
 function jobEvent(jobId: number, status: string, detail?: string) {
@@ -446,6 +451,11 @@ function handleStepError(job: JobRow, step: StepRow, e: unknown): Outcome {
   }
 
   touch("job", job.id, { status: "error", error: msg.slice(0, 2000) });
+  // 失败后恢复知识库状态，避免卡在 ingested 导致自动增量失效
+  db().prepare(`
+    UPDATE repo SET status='ready' WHERE id=? AND status IN ('generating','ingested')
+      AND id NOT IN (SELECT repo_id FROM job WHERE status IN ('queued','running','waiting_quota'))
+  `).run(job.repo_id);
   jobEvent(job.id, "error", msg.slice(0, 300));
   return "abort";
 }
