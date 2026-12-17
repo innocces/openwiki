@@ -8,6 +8,7 @@ interface RelayEvent {
   at: number;
   provider: "dingtalk" | "feishu";
   bot?: string;
+  query?: Record<string, string>;
   body: string;
   headers: Record<string, string>;
 }
@@ -30,12 +31,12 @@ async function pollOnce(): Promise<void> {
       try {
         let msg: BotMessage | null = null;
         if (ev.provider === "dingtalk") {
-          msg = await parseDingTalk(
-            ev.body,
-            new URL(`${base}/bots/dingtalk/webhook?client=${cfg.relay.clientId}`),
-            cfg,
-            ev.bot,
-          );
+          const q = new URLSearchParams(ev.query ?? {});
+          q.delete("client");
+          q.delete("bot");
+          const rest = q.toString();
+          const url = `${base}/bots/dingtalk/webhook?client=${cfg.relay.clientId}${rest ? `&${rest}` : ""}`;
+          msg = await parseDingTalk(ev.body, new URL(url), cfg, ev.bot);
         } else {
           const parsed = await parseFeishu(ev.body, new Headers(ev.headers ?? {}), cfg, ev.bot);
           msg = parsed.message ?? null;

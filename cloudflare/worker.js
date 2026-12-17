@@ -51,6 +51,8 @@ async function route(request, env, ctx) {
         at: Date.now(),
         provider: botMatch[1],
         bot: url.searchParams.get("bot") || "",
+        // 透传钉钉签名参数（timestamp/sign），否则本机验签必然失败
+        query: Object.fromEntries(url.searchParams),
         body: raw,
         headers: {
           "x-lark-request-timestamp": request.headers.get("x-lark-request-timestamp") || "",
