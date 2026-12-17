@@ -66,8 +66,11 @@ jobs:
       - name: Linux deps
         if: matrix.platform == 'ubuntu-22.04'
         run: |
+          # 释放 runner 磁盘：Tauri release 构建 + node_modules 占用较大
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+          df -h .
 
       # 四个平台并行构建，显式安装依赖避免 nodeModulesDir auto 并发竞态导致偶发失败
       - name: Install deps
@@ -125,6 +128,7 @@ jobs:
           releaseBody: ${{ env.RELEASE_NOTES }}
           releaseDraft: false
           prerelease: false
+          retryAttempts: 2
           args: ${{ matrix.args }}
 
   download-page:
