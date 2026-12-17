@@ -673,6 +673,10 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const feedbackKey = `ow-fb-${repoId}-${pageKey}`;
+  const [feedback, setFeedback] = useState<"up" | "down" | null>(() =>
+    (localStorage.getItem(feedbackKey) as "up" | "down" | null));
 
   useEffect(() => {
     setMd(null);
@@ -685,6 +689,18 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
       setMd(d.page.content_md);
     }).catch((e) => setError((e as Error).message));
   }, [repoId, pageKey, lang]);
+
+  // 阅读进度（页面滚动百分比）
+  useEffect(() => {
+    const update = () => {
+      const el = document.documentElement;
+      const max = el.scrollHeight - el.clientHeight;
+      setProgress(max > 0 ? Math.min(100, Math.round((el.scrollTop / max) * 100)) : 100);
+    };
+    window.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => window.removeEventListener("scroll", update);
+  }, [md]);
 
   // 从正文标题生成页内目录（与 Markdown 组件生成的锚点 id 一致）
   const headings = useMemo(() => {
@@ -739,6 +755,9 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
   if (error) return <p className="text-sm text-destructive">{t("wiki.loadFailed", { msg: error })}</p>;
   return (
     <article>
+      <div className="sticky top-0 z-20 -mt-8 mb-2 h-0.5 w-full bg-transparent">
+        <div className="h-full bg-primary transition-[width] duration-150" style={{ width: `${progress}%` }} />
+      </div>
       {md === null ? (
         <p className="text-sm text-muted-foreground">{t("wiki.rendering")}</p>
       ) : (
@@ -781,6 +800,23 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
             </div>
           </div>
           <Markdown text={md} repoId={repoId} findText={findText} />
+          <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
+            <span>{t("wiki.feedbackHint")}</span>
+            {(["up", "down"] as const).map((v) => (
+              <button
+                key={v}
+                className={`cursor-pointer rounded-full border px-2 py-0.5 ${feedback === v ? "border-primary bg-primary/10 text-primary" : "hover:bg-accent"}`}
+                onClick={() => {
+                  const next = feedback === v ? null : v;
+                  setFeedback(next);
+                  if (next) localStorage.setItem(feedbackKey, next);
+                  else localStorage.removeItem(feedbackKey);
+                }}
+              >
+                {v === "up" ? "👍" : "👎"} {v === "up" ? t("wiki.helpful") : t("wiki.notHelpful")}
+              </button>
+            ))}
+          </div>
           <div className="mt-10 flex items-center justify-between gap-3 border-t pt-4 text-xs">
             {prev ? (
               <button className="cursor-pointer text-primary hover:underline" onClick={() => onNavigate(prev.page_key)}>

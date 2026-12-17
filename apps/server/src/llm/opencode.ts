@@ -124,9 +124,13 @@ export async function fetchFreeModels(): Promise<{ models: ModelInfo[]; recommen
   return { models: free, recommended: recommend(free) };
 }
 
-/** 用户全部可用模型（含已配置 provider，如 nvidia/xxx），供机器人选择 */
+/** 用户全部可用模型（含已配置 provider），带 10 分钟缓存，避免每次请求都走 CLI */
+let allModelsCache: { at: number; models: ModelInfo[] } | null = null;
+
 export async function listAllModels(): Promise<ModelInfo[]> {
+  if (allModelsCache && Date.now() - allModelsCache.at < 10 * 60_000) return allModelsCache.models;
   const models = await listModels();
+  let result = models;
   try {
     const p = new Deno.Command(CLI, { args: ["models"] });
     const out = await p.output();
@@ -136,15 +140,12 @@ export async function listAllModels(): Promise<ModelInfo[]> {
       if (byId.has(full)) continue;
       const [provider, ...rest] = full.split("/");
       const id = rest.join("/") || full;
-      byId.set(full, {
-        id: full,
-        provider,
-        name: id,
-        free: isFreeModel(id),
-      });
+      byId.set(full, { id: full, provider, name: id, free: isFreeModel(id) });
     }
-    return [...byId.values()];
-  } catch { return models; }
+    result = [...byId.values()];
+  } catch { /* 用 inference 清单兜底 */ }
+  if (result.length) allModelsCache = { at: Date.now(), models: result };
+  return result;
 }
 
 /** 已集成的 provider 列表（来自 opencode auth list） */

@@ -79,7 +79,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.25",
+        app: "openwiki-server", version: "0.1.26",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -92,6 +92,32 @@ export async function handle(req: Request): Promise<Response> {
       const { tool, useMirror } = await req.json() as { tool: string; useMirror?: boolean };
       const result = await installTool(tool, !!useMirror);
       return json(result);
+    }
+
+    // ---------- 概览仪表盘 ----------
+    if (path === "/api/dashboard" && method === "GET") {
+      const one = (sql: string, args: unknown[] = []) =>
+        (db().prepare(sql).get(...args) as { n: number } | undefined)?.n ?? 0;
+      const recentJobs = db().prepare(`
+        SELECT j.id, j.repo_id, j.status, j.kind, j.enhance, j.created_at, r.name AS repo_name
+        FROM job j LEFT JOIN repo r ON r.id=j.repo_id ORDER BY j.id DESC LIMIT 6
+      `).all();
+      const recentSessions = db().prepare(`
+        SELECT id, repo_id, question, state, pr_url, created_at FROM bot_session ORDER BY id DESC LIMIT 5
+      `).all();
+      const byStatus = db().prepare("SELECT status, COUNT(*) AS n FROM job GROUP BY status").all();
+      return json({
+        repos: one("SELECT COUNT(*) AS n FROM repo"),
+        ready: one("SELECT COUNT(*) AS n FROM repo WHERE status='ready'"),
+        pages: one("SELECT COUNT(*) AS n FROM wiki_page WHERE status='done'"),
+        chunks: one("SELECT COUNT(*) AS n FROM chunk"),
+        jobs: one("SELECT COUNT(*) AS n FROM job"),
+        sessions: one("SELECT COUNT(*) AS n FROM bot_session"),
+        prs: one("SELECT COUNT(*) AS n FROM bot_session WHERE state='pr_created'"),
+        byStatus,
+        recentJobs,
+        recentSessions,
+      });
     }
 
     // ---------- models（简报第 9 条） ----------

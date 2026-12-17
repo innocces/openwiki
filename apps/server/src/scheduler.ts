@@ -9,6 +9,14 @@ import { generateStructure, generatePage, type PagePlan } from "./pipeline/llmta
 import { indexRepo } from "./pipeline/indexer.ts";
 import { getSetting, setSetting } from "./db.ts";
 import { repoSignature, isAncestor, hasCommonAncestor, commitsForFiles } from "./git/context.ts";
+import { join } from "@std/path";
+
+/** 本地仓库用 local_path；远程仓库用摄入时的浅克隆目录 */
+function repoPath(r: { id: number; source_type?: string; local_path?: string | null }): string {
+  if (r.local_path) return r.local_path;
+  if (r.source_type === "remote") return join(cfg().dataDir, "repos", String(r.id), "repo");
+  return "";
+}
 
 const TRANSIENT_MAX = 3;
 
@@ -83,19 +91,20 @@ export async function syncRepos(): Promise<void> {
   const model = getSetting("recommended_model");
   if (!model) return;
   const rows = d.prepare(`
-    SELECT id, local_path, git_head, git_branch, git_sync_state, content_sig FROM repo
+    SELECT id, source_type, local_path, git_head, git_branch, git_sync_state, content_sig FROM repo
     WHERE status='ready' AND auto_sync=1 AND locked=0
   `).all() as {
-    id: number; local_path: string | null; git_head: string | null;
+    id: number; source_type?: string; local_path: string | null; git_head: string | null;
     git_branch: string | null; git_sync_state: string | null; content_sig: string | null;
   }[];
   for (const r of rows) {
-    if (!r.local_path) continue;
+    const localPath = repoPath(r);
+    if (!localPath) continue;
     const busy = d.prepare(
       "SELECT id FROM job WHERE repo_id=? AND status IN ('queued','running','waiting_quota') LIMIT 1",
     ).get(r.id);
     if (busy) continue;
-    const { head, branch, sig } = repoSignature(r.local_path);
+    const { head, branch, sig } = repoSignature(localPath);
     if (r.content_sig && sig === r.content_sig) {
       if (r.git_sync_state !== "ok") d.prepare("UPDATE repo SET git_sync_state='ok' WHERE id=?").run(r.id);
       continue;
@@ -105,12 +114,12 @@ export async function syncRepos(): Promise<void> {
         .run(head, branch, sig, r.id);
       continue;
     }
-    if (r.git_head && head && isAncestor(r.local_path, head, r.git_head)) {
+    if (r.git_head && head && isAncestor(localPath, head, r.git_head)) {
       d.prepare("UPDATE repo SET git_sync_state='regressed' WHERE id=?").run(r.id);
       console.log(`[scheduler] repo ${r.id} 切回旧提交 ${head.slice(0, 8)}，跳过自动增量`);
       continue;
     }
-    if (r.git_head && head && head !== r.git_head && !hasCommonAncestor(r.local_path, head, r.git_head)) {
+    if (r.git_head && head && head !== r.git_head && !hasCommonAncestor(localPath, head, r.git_head)) {
       d.prepare("UPDATE repo SET git_sync_state='diverged' WHERE id=?").run(r.id);
       console.log(`[scheduler] repo ${r.id} HEAD 分叉，暂停自动增量`);
       continue;
@@ -169,11 +178,12 @@ async function executeJob(jobId: number) {
   }
 
   touch("job", jobId, { status: "done" });
-  const repoRow = d.prepare("SELECT local_path FROM repo WHERE id=?").get(job.repo_id) as
-    | { local_path: string | null }
+  const repoRow = d.prepare("SELECT id, source_type, local_path FROM repo WHERE id=?").get(job.repo_id) as
+    | { id: number; source_type?: string; local_path: string | null }
     | undefined;
-  if (repoRow?.local_path) {
-    const { head, branch, sig } = repoSignature(repoRow.local_path);
+  const finalPath = repoRow ? repoPath(repoRow) : "";
+  if (finalPath) {
+    const { head, branch, sig } = repoSignature(finalPath);
     d.prepare("UPDATE repo SET status='ready', git_head=?, git_branch=?, content_sig=?, git_sync_state='ok', last_generated_at=datetime('now') WHERE id=?")
       .run(head, branch, sig, job.repo_id);
   } else {

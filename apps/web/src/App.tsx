@@ -20,6 +20,7 @@ import { SetupView } from "./views/SetupView.tsx";
 import { LicensesView } from "./views/LicensesView.tsx";
 import { ReposView } from "./views/ReposView.tsx";
 import { BotsView } from "./views/BotsView.tsx";
+import { DashboardView } from "./views/DashboardView.tsx";
 import { WikiSettingsView } from "./views/WikiSettingsView.tsx";
 import { AskView } from "./views/AskView.tsx";
 import { AddRepoDialog } from "./views/AddRepoDialog.tsx";
@@ -33,6 +34,7 @@ import { getVersion } from "@tauri-apps/api/app";
 declare const __BUILD_DATE__: string;
 
 export type View =
+  | { kind: "dashboard" }
   | { kind: "wiki"; repoId: number }
   | { kind: "search" }
   | { kind: "ask" }
@@ -65,7 +67,7 @@ export function RepoStatusBadge({ status }: { status: string }) {
 export function App() {
   const { t } = useTranslation();
   const [repos, setRepos] = useState<Repo[]>([]);
-  const [view, setView] = useState<View>({ kind: "wiki", repoId: -1 });
+  const [view, setView] = useState<View>({ kind: "dashboard" });
   const [adding, setAdding] = useState(false);
   const [deletingRepo, setDeletingRepo] = useState<Repo | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -250,6 +252,7 @@ export function App() {
             {navBtn({ kind: "search" }, <Search className="size-4" />, t("sidebar.search"))}
             {navBtn({ kind: "ask" }, <MessageSquare className="size-4" />, t("sidebar.ask"))}
             {navBtn({ kind: "models" }, <Cpu className="size-4" />, t("sidebar.models"))}
+            {navBtn({ kind: "dashboard" }, <LayoutDashboard className="size-4" />, t("sidebar.dashboard"))}
             {navBtn({ kind: "repos" }, <Database className="size-4" />, t("sidebar.repos"))}
             {navBtn({ kind: "setup" }, <Wrench className="size-4" />, t("sidebar.setup"))}
             {navBtn({ kind: "licenses" }, <Scale className="size-4" />, t("sidebar.licenses"))}
@@ -299,6 +302,15 @@ export function App() {
         {view.kind === "search" && <SearchView repos={repos} />}
         {view.kind === "ask" && <AskView repos={repos} />}
         {view.kind === "models" && <ModelsView />}
+        {view.kind === "dashboard" && (
+          <DashboardView
+            repos={repos}
+            onOpen={(repoId) => setView({ kind: "wiki", repoId })}
+            onAdd={() => setAdding(true)}
+            onBots={() => setView({ kind: "bots" })}
+            onRepos={() => setView({ kind: "repos" })}
+          />
+        )}
         {view.kind === "repos" && (
           <ReposView
             repos={repos}
