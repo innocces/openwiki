@@ -155,6 +155,7 @@ export async function answerQuestion(
   lang: "zh" | "en" = "zh",
   onEvent?: RunTaskOptions["onEvent"],
   hardRules: string[] = [],
+  deep = false,
 ): Promise<string> {
   const rules = hardRules.filter(Boolean).map((r) => `- ${r}`).join("\n");
   const prompt = `基于以下从仓库「${repoName}」检索到的源码片段回答问题。
@@ -163,6 +164,8 @@ export async function answerQuestion(
   }
 
 ${rules ? `## 必须遵守的硬规则（最高优先级）\n${rules}\n` : ""}
+${deep ? `## 深度研究模式
+输出结构化报告，依次包含：## 结论 / ## 背景与范围 / ## 关键证据（文件:行）/ ## 相关提交（hash 与说明）/ ## 风险与待确认问题 / ## 建议的下一步。每个结论必须有检索片段或 git 记录支撑；不足时明确标注「证据不足」。` : ""}
 ## 检索片段
 ${contextChunks.slice(0, 40_000)}
 

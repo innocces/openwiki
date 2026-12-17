@@ -79,7 +79,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.27",
+        app: "openwiki-server", version: "0.1.28",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -377,8 +377,8 @@ export async function handle(req: Request): Promise<Response> {
       return json({ hits: hits.map((h) => ({ path: h.path, content: h.content.slice(0, 800), score: h.score })) });
     }
     if (path === "/api/qa/stream" && method === "POST") {
-      const { repoId, question, model, lang, hardRules } = await req.json() as {
-        repoId: number; question: string; model?: string; lang?: "zh" | "en"; hardRules?: string[];
+      const { repoId, question, model, lang, hardRules, deep } = await req.json() as {
+        repoId: number; question: string; model?: string; lang?: "zh" | "en"; hardRules?: string[]; deep?: boolean;
       };
       if (!repoId || !question?.trim()) return json({ error: "repoId 与 question 必填" }, 400);
       const enc = new TextEncoder();
@@ -401,7 +401,7 @@ export async function handle(req: Request): Promise<Response> {
               (e) => {
                 if (e.kind === "status" && e.text) controller.enqueue(send({ type: "thought", text: e.text }));
               },
-              await qaHardRules(repoId));
+              await qaHardRules(repoId), Boolean(deep));
             controller.enqueue(send({ type: "answer", answer, sources: hits.map((h) => h.path) }));
           } catch (e) {
             controller.enqueue(send({ type: "error", text: (e as Error).message }));
@@ -419,8 +419,8 @@ export async function handle(req: Request): Promise<Response> {
       });
     }
     if (path === "/api/qa" && method === "POST") {
-      const { repoId, question, model, lang } = await req.json() as {
-        repoId: number; question: string; model?: string; lang?: "zh" | "en";
+      const { repoId, question, model, lang, deep } = await req.json() as {
+        repoId: number; question: string; model?: string; lang?: "zh" | "en"; deep?: boolean;
       };
       if (!repoId || !question?.trim()) return json({ error: "repoId 与 question 必填" }, 400);
       const repo = db().prepare("SELECT name FROM repo WHERE id=?").get(repoId) as { name: string } | undefined;
@@ -429,7 +429,7 @@ export async function handle(req: Request): Promise<Response> {
       const ctx = hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n");
       const m = model || repoModel(repoId) || getSetting("recommended_model") || "";
       if (!m) return json({ error: "无可用模型" }, 400);
-      const answer = await answerQuestion(m, repo.name, question, ctx, lang === "en" ? "en" : "zh", undefined, await qaHardRules(repoId));
+      const answer = await answerQuestion(m, repo.name, question, ctx, lang === "en" ? "en" : "zh", undefined, await qaHardRules(repoId), Boolean(deep));
       return json({ answer, sources: hits.map((h) => h.path) });
     }
 

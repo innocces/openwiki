@@ -20,6 +20,7 @@ export function AskView({ repos }: { repos: Repo[] }) {
   const { t, i18n } = useTranslation();
   const [repoId, setRepoId] = useState<number>(repos[0]?.id ?? -1);
   const [question, setQuestion] = useState("");
+  const [deep, setDeep] = useState(false);
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +74,7 @@ export function AskView({ repos }: { repos: Repo[] }) {
       await apiStream("/api/qa/stream", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ repoId, question: q, lang: i18n.language.toLowerCase().startsWith("zh") ? "zh" : "en" }),
+        body: JSON.stringify({ repoId, question: q, deep, lang: i18n.language.toLowerCase().startsWith("zh") ? "zh" : "en" }),
       }, (ev) => {
         switch (ev.type) {
           case "stage": setStage(String(ev.text ?? "")); break;
@@ -189,8 +190,11 @@ export function AskView({ repos }: { repos: Repo[] }) {
         {error && <p className="text-center text-xs text-destructive">{t("ask.failed", { msg: error })}</p>}
       </div>
 
-      <div className="mt-4 flex gap-2">
-        <Input
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant={deep ? "default" : "outline"} size="sm" onClick={() => setDeep(!deep)} title={t("ask.deepHint")}>
+          <Sparkles className="size-3.5" />{t("ask.deep")}
+        </Button>
+        <Input className="min-w-[240px] flex-1"
           value={question}
           placeholder={t("ask.placeholder")}
           onChange={(e) => setQuestion(e.target.value)}
