@@ -127,6 +127,16 @@
   ::selection {
     background: color-mix(in oklab, var(--primary) 30%, transparent);
   }
+  mark.ow-find {
+    background: rgba(250, 204, 21, .4);
+    color: inherit;
+    border-radius: 2px;
+  }
+  mark.ow-find-active {
+    background: rgba(249, 115, 22, .65);
+    color: #fff;
+    outline: 2px solid var(--primary);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

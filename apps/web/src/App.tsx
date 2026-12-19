@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from "react";
 import {
   CircleAlert, CircleCheck, CircleDashed, CircleMinus,
-  Bot, Cpu, Database, Download, FolderPlus, Globe, Library, Lock, MessageSquare, Palette, RefreshCw, Scale, Search, Trash2, Wrench,
+  Bot, Cpu, Database, Download, FolderPlus, Globe, LayoutDashboard, Library, Lock, MessageSquare, Palette, RefreshCw, Scale, Search, Trash2, Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";

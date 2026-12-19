@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
-  Bot, ChevronDown, ChevronRight, Coins, Copy, Download, RefreshCw, Search, Sparkles, Terminal,
+  Bot, ChevronDown, ChevronRight, ChevronUp, Coins, Copy, Download, RefreshCw, Search, Sparkles, Terminal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -677,6 +677,9 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
   const feedbackKey = `ow-fb-${repoId}-${pageKey}`;
   const [feedback, setFeedback] = useState<"up" | "down" | null>(() =>
     (localStorage.getItem(feedbackKey) as "up" | "down" | null));
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [findCount, setFindCount] = useState(0);
+  const findIndex = useRef(0);
 
   useEffect(() => {
     setMd(null);
@@ -689,6 +692,22 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
       setMd(d.page.content_md);
     }).catch((e) => setError((e as Error).message));
   }, [repoId, pageKey, lang]);
+
+  // 页内查找结果计数与当前项高亮
+  useEffect(() => {
+    const marks = Array.from(bodyRef.current?.querySelectorAll("mark.ow-find") ?? []);
+    setFindCount(marks.length);
+    findIndex.current = 0;
+    marks.forEach((m, i) => m.classList.toggle("ow-find-active", i === 0));
+  }, [findText, md]);
+
+  const gotoFind = (dir: 1 | -1) => {
+    const marks = Array.from(bodyRef.current?.querySelectorAll("mark.ow-find") ?? []);
+    if (!marks.length) return;
+    findIndex.current = (findIndex.current + dir + marks.length) % marks.length;
+    marks.forEach((m, i) => m.classList.toggle("ow-find-active", i === findIndex.current));
+    marks[findIndex.current].scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   // 阅读进度（页面滚动百分比）
   useEffect(() => {
@@ -777,13 +796,20 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
             </details>
             <div className="flex shrink-0 items-center gap-1.5">
               {findOpen && (
-                <Input
-                  value={findText}
-                  onChange={(e) => onFindTextChange(e.target.value)}
-                  placeholder={t("wiki.findPlaceholder")}
-                  className="h-7 w-36 text-xs"
-                  autoFocus
-                />
+                <>
+                  <Input
+                    value={findText}
+                    onChange={(e) => onFindTextChange(e.target.value)}
+                    placeholder={t("wiki.findPlaceholder")}
+                    className="h-7 w-36 text-xs"
+                    autoFocus
+                  />
+                  <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                    {findCount ? `${findIndex.current + 1}/${findCount}` : "0"}
+                  </span>
+                  <Button variant="outline" size="icon-sm" title={t("wiki.findPrev")} onClick={() => gotoFind(-1)}><ChevronUp className="size-3.5" /></Button>
+                  <Button variant="outline" size="icon-sm" title={t("wiki.findNext")} onClick={() => gotoFind(1)}><ChevronDown className="size-3.5" /></Button>
+                </>
               )}
               <Button variant="outline" size="sm" onClick={() => {
                 onFindOpenChange(!findOpen);
@@ -799,7 +825,7 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
               </Button>
             </div>
           </div>
-          <Markdown text={md} repoId={repoId} findText={findText} />
+          <div ref={bodyRef}><Markdown text={md} repoId={repoId} findText={findText} /></div>
           <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
             <span>{t("wiki.feedbackHint")}</span>
             {(["up", "down"] as const).map((v) => (

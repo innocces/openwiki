@@ -76,12 +76,15 @@ jobs:
       - name: Install deps
         shell: bash
         run: |
-          # 四个平台并行安装依赖偶发网络波动，重试 3 次
-          for i in 1 2 3; do
+          # 四个平台并行安装依赖偶发网络/registry 波动，重试 5 次并逐步退避
+          for i in 1 2 3 4 5; do
+            echo "deno install attempt $i ($(date -u +%H:%M:%S))"
             if deno install; then exit 0; fi
-            echo "deno install failed (attempt $i), retrying..."
-            sleep 10
+            echo "deno install failed (attempt $i), retrying in $((i*15))s..."
+            sleep $((i*15))
           done
+          echo "::error::deno install failed after 5 attempts"
+          df -h . || true
           exit 1
 
       - name: Build web UI
