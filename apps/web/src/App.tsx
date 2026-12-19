@@ -68,6 +68,7 @@ export function App() {
   const { t } = useTranslation();
   const [repos, setRepos] = useState<Repo[]>([]);
   const [view, setView] = useState<View>({ kind: "dashboard" });
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [deletingRepo, setDeletingRepo] = useState<Repo | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -160,11 +161,15 @@ export function App() {
     return close;
   }, [refreshRepos]);
 
-  // 快捷键：/ 打开检索（输入框内不拦截）
+  // 快捷键：/ 检索、? 帮助（输入框内不拦截）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && ["INPUT", "TEXTAREA"].includes(el.tagName)) return;
+      if (e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setShortcutsOpen(true);
+      }
       if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         setView({ kind: "search" });
@@ -332,6 +337,29 @@ export function App() {
           />
         )}
       </main>
+
+      <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("shortcuts.title")}</DialogTitle>
+            <DialogDescription>{t("shortcuts.desc")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5 text-sm">
+            {[
+              ["/", t("shortcuts.search")],
+              ["?", t("shortcuts.help")],
+              ["Ctrl / ⌘ + F", t("shortcuts.find")],
+              ["← / →", t("shortcuts.prevNext")],
+              ["Esc", t("shortcuts.close")],
+            ].map(([k, v]) => (
+              <div key={k} className="flex items-center justify-between rounded-md border px-3 py-2">
+                <kbd className="rounded bg-muted px-2 py-0.5 font-mono text-xs">{k}</kbd>
+                <span className="text-muted-foreground">{v}</span>
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {adding && (
         <AddRepoDialog

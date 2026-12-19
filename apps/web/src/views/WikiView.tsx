@@ -150,13 +150,17 @@ export function WikiView({ repoId, repos, eventLog }: {
         if (!cancelled && graphRef.current) {
           graphRef.current.innerHTML = svg;
           const idToKey = new Map([...ids].map(([key, id]) => [id, key]));
-          for (const node of Array.from(graphRef.current.querySelectorAll("g.node"))) {
+          for (const node of Array.from(graphRef.current.querySelectorAll("g.node, g[class*=node], g[id^=flowchart]"))) {
             const el = node as unknown as HTMLElement;
+            const label = (el.textContent ?? "").trim();
+            // Mermaid 各版本节点 id 结构不同：优先 id 映射，其次用渲染文本匹配页面标题
             const nid = (el.id || "").replace(/^flowchart-/, "").replace(/-\d+$/, "");
             const pageKey = idToKey.get(nid)
-              ?? [...idToKey].find(([id]) => el.id.includes(id))?.[1];
+              ?? [...idToKey].find(([id]) => el.id.includes(id))?.[1]
+              ?? detail?.pages.find((p) => pageTitle(p) === label)?.page_key;
             if (pageKey) {
               el.style.cursor = "pointer";
+              el.title = label;
               el.onclick = () => { setActivePage(pageKey); setLeftTab("toc"); };
             }
           }
@@ -822,6 +826,16 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
               </Button>
               <Button variant="outline" size="sm" onClick={() => void exportAll()}>
                 <Download />{t("wiki.exportAll")}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void api<{ html: string; filename: string }>(
+                `/api/repos/${repoId}/export.html?lang=${lang}`,
+              ).then((d) => {
+                const url = URL.createObjectURL(new Blob([d.html], { type: "text/html;charset=utf-8" }));
+                const a = document.createElement("a");
+                a.href = url; a.download = d.filename; a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              })}>
+                <Download />{t("wiki.exportHtml")}
               </Button>
             </div>
           </div>

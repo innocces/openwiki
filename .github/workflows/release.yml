@@ -91,8 +91,10 @@ jobs:
         run: deno task web:build
 
       # 重新生成第三方许可清单并打进包内（应用「法律信息」页会读取）
-      - name: Generate third-party notices
-        run: deno task notices
+      - name: Generate third-party notices + dependency license inventory
+        run: |
+          deno task notices
+          deno task licenses:yaml
 
       # sidecar 与 Tauri 产物同架构：Intel job 在 arm runner 上用 deno compile --target 交叉编译
       - name: Compile sidecar (target triple)
@@ -133,6 +135,12 @@ jobs:
           prerelease: false
           retryAttempts: 2
           args: ${{ matrix.args }}
+
+      - name: Attach dependency license inventory to release
+        if: matrix.platform == 'ubuntu-22.04'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" deps-licenses.yaml --clobber
 
   download-page:
     needs: release

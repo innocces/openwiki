@@ -79,7 +79,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.30",
+        app: "openwiki-server", version: "0.1.31",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -345,6 +345,36 @@ export async function handle(req: Request): Promise<Response> {
       } catch {
         return json({ error: "文件不存在或无法读取" }, 404);
       }
+    }
+
+    // ---------- 整库导出为单文件 HTML（可离线分享） ----------
+    const htmlExport = path.match(/^\/api\/repos\/(\d+)\/export\.html$/);
+    if (htmlExport && method === "GET") {
+      const repoId = Number(htmlExport[1]);
+      const repo = db().prepare("SELECT name FROM repo WHERE id=?").get(repoId) as { name: string } | undefined;
+      if (!repo) return json({ error: "not found" }, 404);
+      const lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
+      const pages = db().prepare(`
+        SELECT ${lang === "en" ? "COALESCE(title_en,title) AS title, COALESCE(content_md_en,content_md) AS content_md" : "title, content_md"}
+        FROM wiki_page WHERE repo_id=? AND status='done' ORDER BY order_idx
+      `).all(repoId) as { title: string; content_md: string | null }[];
+      // 轻量 Markdown → HTML（标题/代码块/列表/链接），足够离线阅读
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const md2html = (md: string) => esc(md)
+        .replace(/```(\w*)\n([\s\S]*?)```/g, (_m, l, c) => `<pre><code class="lang-${l}">${c}</code></pre>`)
+        .replace(/^### (.+)$/gm, "<h3>$1</h3>")
+        .replace(/^## (.+)$/gm, "<h2>$1</h2>")
+        .replace(/^# (.+)$/gm, "<h1>$1</h1>")
+        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
+        .replace(/^\- (.+)$/gm, "<li>$1</li>");
+      const toc = pages.map((p, i) => `<a href="#p${i}">${esc(p.title)}</a>`).join(" · ");
+      const body = pages.map((p, i) => `<section id="p${i}"><h2>${esc(p.title)}</h2>${md2html(p.content_md ?? "")}</section>`).join("<hr>");
+      const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(repo.name)} Wiki</title>
+<style>body{max-width:860px;margin:2rem auto;padding:0 1rem;color:#1f2328;background:#fff;font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+h1,h2,h3{line-height:1.3}a{color:#0969da}nav{padding:1rem;background:#f6f8fa;border-radius:8px;margin-bottom:2rem}
+pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-family:ui-monospace,monospace}hr{border:0;border-top:1px solid #d0d7de;margin:2rem 0}</style></head>
+<body><h1>${esc(repo.name)}</h1><nav><strong>目录</strong><br>${toc}</nav>${body}<footer><hr>由 OpenWiki 生成 · ${new Date().toISOString().slice(0, 10)}</footer></body></html>`;
+      return json({ html, filename: `${repo.name.replace(/[^\w\u4e00-\u9fa5-]/g, "_")}-wiki.html` });
     }
 
     // ---------- pages ----------

@@ -30,6 +30,7 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 - **Bot workspace**: multiple DingTalk/Feishu bots (global or wiki-bound) answer questions from project wikis (code refs + git commit inference) via an outbound-polling Cloudflare Worker relay — no public inbound needed. Status-first streamed replies, AES-256-GCM encrypted secrets with masked API, hard rules, and PR/MRs created only after your confirmation with structured descriptions — see [docs/bots.md](docs/bots.md)
 - **Auto-increment**: repo commit/content fingerprints are checked every 5 minutes to upgrade wikis automatically; regressing to an older commit or a divergence pauses sync to avoid pollution. The wiki "Git" tab highlights the commit that triggered the sync
 - **Per-wiki settings**: configure model, Git baseline, bot binding, hard rules and local agent tools (opencode / Claude / Codex / Pi via CLI, service or daemon) independently for each wiki
+- **Offline sharing**: export a whole wiki as a single self-contained HTML file (TOC + styles) or Markdown; every release ships `deps-licenses.yaml` listing all dependencies and licenses for that version
 - **i18n**: Simplified Chinese / English UI switcher
 - **Legal info**: third-party licenses, disclaimers and model privacy notices built in
 
@@ -38,13 +39,15 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 | | |
 |---|---|
 | ![Wiki reader](docs/screenshots/wiki-reader.png) | ![Ask](docs/screenshots/ask.png) |
-| *Wiki reader: TOC · Mermaid · bilingual body · in-page find* | *Ask: grounded answers with sources and persisted history* |
+| *Wiki reader: TOC · Mermaid · bilingual · find · HTML export* | *Ask: grounded answers with sources and persisted history* |
+| ![Knowledge bases](docs/screenshots/repos.png) | ![Shortcuts](docs/screenshots/shortcuts.png) |
+| *Knowledge bases: lock / unlock · delete · DB export* | *Shortcuts: `/` search · `?` help · find and navigate* |
 | ![Add repository](docs/screenshots/add-repo.png) | ![Models](docs/screenshots/models.png) |
 | *Add repository: native folder picker / remote URL · model picker* | *Models: free-model list with transparent scoring* |
 | ![Search](docs/screenshots/search.png) | ![Environment](docs/screenshots/setup.png) |
 | *Local full-text search (offline · highlighted hits)* | *Environment: guided install with China-mirror option* |
-| ![Knowledge bases](docs/screenshots/repos.png) | ![Legal](docs/screenshots/licenses.png) |
-| *Knowledge bases: lock / unlock · delete protection · DB export* | *Legal: licenses · disclaimers · privacy notices* |
+| ![Legal](docs/screenshots/licenses.png) | |
+| *Legal: licenses · disclaimers · privacy notices* | |
 | ![Bot workspace](docs/screenshots/bots.png) | |
 | *Bot workspace: DingTalk/Feishu Q&A · relay · PR/MR* | |
 

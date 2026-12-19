@@ -35,6 +35,7 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 - **Bot 协作**：钉钉 / 飞书多机器人（全能 / 绑定知识库）基于项目知识库问答（含代码引用与 Git 提交推断），通过 Cloudflare Worker 出站轮询中转，无需公网入站；回答先发状态再编辑/流式；secret 采用 AES-256-GCM 加密且 API 只返回掩码；发现问题后仅在你确认时创建 GitHub/GitLab PR/MR（描述含分析/原因/方案/范围/回归建议）；支持全局硬规则 —— 指南见 [docs/bots.md](docs/bots.md)
 - **自动增量**：每 5 分钟检测仓库提交/内容指纹变化，自动升级 wiki；切回旧提交或分叉时会暂停，避免旧分支污染；知识库侧栏「Git」页签高亮触发增量的提交
 - **单库独立设置**：每个知识库独立配置模型、Git 基线、Bot 绑定、硬规则，以及本机 Agent 工具（opencode / Claude / Codex / Pi，支持 CLI / service / daemon 代理）
+- **离线分享**：整库可导出为单文件 HTML（自带目录与样式），也可导出 Markdown；每次 Release 随附 `deps-licenses.yaml` 记录该版本全部依赖与许可证
 - **国际化**：界面简体中文 / English 一键切换
 - **法律信息**：第三方许可、免责声明、模型隐私提示内置应用
 
@@ -43,13 +44,15 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 | | |
 |---|---|
 | ![Wiki 阅读器](docs/screenshots/wiki-reader.png) | ![知识库问答](docs/screenshots/ask.png) |
-| *Wiki 阅读器：目录树 · Mermaid 图 · 双语正文 · 页内查找* | *知识库问答：选库提问 · 引用来源 · 历史持久化* |
+| *Wiki 阅读器：目录树 · Mermaid 图 · 双语正文 · 页内查找 · HTML 导出* | *知识库问答：选库提问 · 引用来源 · 历史持久化* |
+| ![知识库管理](docs/screenshots/repos.png) | ![快捷键](docs/screenshots/shortcuts.png) |
+| *知识库管理：锁定 / 解锁 · 删除保护 · 导出数据库* | *快捷键：`/` 检索 · `?` 帮助 · 页内查找与翻页* |
 | ![引入仓库](docs/screenshots/add-repo.png) | ![模型管理](docs/screenshots/models.png) |
 | *引入仓库：原生目录选择 / 远程 URL · 模型选择* | *模型管理：免费模型清单 · 透明评分依据* |
 | ![检索](docs/screenshots/search.png) | ![环境检测](docs/screenshots/setup.png) |
 | *本地全文检索（离线可用 · 关键词高亮）* | *环境检测：缺失说明 + 引导安装（支持国内镜像）* |
-| ![知识库管理](docs/screenshots/repos.png) | ![法律信息](docs/screenshots/licenses.png) |
-| *知识库管理：锁定 / 解锁 · 删除保护 · 导出数据库* | *法律信息：许可 · 免责 · 隐私提示* |
+| ![法律信息](docs/screenshots/licenses.png) | |
+| *法律信息：许可 · 免责 · 隐私提示* | |
 | ![Bot 协作](docs/screenshots/bots.png) | |
 | *Bot 协作：钉钉/飞书问答 · 中转 · PR/MR* | |
 

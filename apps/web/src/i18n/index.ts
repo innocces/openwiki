@@ -7,6 +7,15 @@ export type Lang = (typeof LANGS)[number];
 export const LANG_KEY = "openwiki-lang";
 
 const zhCN = {
+  shortcuts: {
+    title: "键盘快捷键",
+    desc: "不用鼠标也能高效阅读与检索。",
+    search: "打开全局检索",
+    help: "打开本帮助",
+    find: "页内查找",
+    prevNext: "上一篇 / 下一篇",
+    close: "关闭弹窗",
+  },
   common: { cancel: "取消", close: "关闭", retry: "重试", loading: "加载中…", saved: "已保存" },
   theme: {
     title: "外观主题",
@@ -112,6 +121,7 @@ const zhCN = {
     findPrev: "上一个匹配",
     findNext: "下一个匹配",
     exportAll: "导出整库",
+    exportHtml: "导出 HTML",
     exported: "已导出 Markdown",
     expand: "展开子页面",
     collapse: "折叠子页面",
@@ -396,6 +406,15 @@ const zhCN = {
 };
 
 const en = {
+  shortcuts: {
+    title: "Keyboard shortcuts",
+    desc: "Read and search without leaving the keyboard.",
+    search: "Open global search",
+    help: "Open this help",
+    find: "Find in page",
+    prevNext: "Previous / next page",
+    close: "Close dialog",
+  },
   common: { cancel: "Cancel", close: "Close", retry: "Retry", loading: "Loading…", saved: "Saved" },
   theme: {
     title: "Appearance",
@@ -501,6 +520,7 @@ const en = {
     findPrev: "Previous match",
     findNext: "Next match",
     exportAll: "Export all",
+    exportHtml: "Export HTML",
     exported: "Markdown exported",
     expand: "Expand subpages",
     collapse: "Collapse subpages",
