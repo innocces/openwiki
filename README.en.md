@@ -31,6 +31,7 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 - **Auto-increment**: repo commit/content fingerprints are checked every 5 minutes to upgrade wikis automatically; regressing to an older commit or a divergence pauses sync to avoid pollution. The wiki "Git" tab highlights the commit that triggered the sync
 - **Per-wiki settings**: configure model, Git baseline, bot binding, hard rules and local agent tools (opencode / Claude / Codex / Pi via CLI, service or daemon) independently for each wiki
 - **Offline sharing**: export a whole wiki as a single self-contained HTML file (TOC + styles) or Markdown; every release ships `deps-licenses.yaml` listing all dependencies and licenses for that version
+- **Presentation mode**: auto-generated slides from wiki pages, fullscreen with arrow-key navigation
 - **i18n**: Simplified Chinese / English UI switcher
 - **Legal info**: third-party licenses, disclaimers and model privacy notices built in
 
