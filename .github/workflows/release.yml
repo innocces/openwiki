@@ -82,13 +82,15 @@ jobs:
           # 四个平台并行安装依赖偶发网络/registry 波动，重试 5 次并逐步退避
           for i in 1 2 3 4 5; do
             echo "deno install attempt $i ($(date -u +%H:%M:%S))"
-            if deno install --node-modules-dir=auto; then exit 0; fi
+            FLAGS="--node-modules-dir=auto"
+            if [ "$i" -ge 4 ]; then FLAGS="$FLAGS --no-lock"; fi
+            if deno install $FLAGS; then exit 0; fi
             echo "deno install failed (attempt $i), retrying in $((i*15))s..."
             sleep $((i*15))
           done
           echo "deno install failed after 5 attempts, trying China mirror registry"
           df -h . || true
-          if NPM_CONFIG_REGISTRY=https://registry.npmmirror.com deno install --node-modules-dir=auto --reload; then exit 0; fi
+          if NPM_CONFIG_REGISTRY=https://registry.npmmirror.com deno install --node-modules-dir=auto --no-lock --reload; then exit 0; fi
           echo "::error::deno install failed with mirror too"
           exit 1
 
@@ -142,7 +144,7 @@ jobs:
           args: ${{ matrix.args }}
 
       - name: Attach dependency license inventory to release
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.args == '--target aarch64-apple-darwin'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ github.ref_name }}" deps-licenses.yaml --clobber
