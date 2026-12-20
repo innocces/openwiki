@@ -1,6 +1,7 @@
 // 知识库问答：基于已生成 wiki 的检索上下文，由免费模型回答。
 import { useEffect, useRef, useState } from "react";
-import { Brain, FileText, LoaderCircle, MessageSquare, Search, Send, Sparkles, Trash2 } from "lucide-react";
+import { Brain, Copy, FileText, LoaderCircle, MessageSquare, Search, Send, Sparkles, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { apiStream, type Repo } from "../api.ts";
 import { Markdown } from "../components/Markdown.tsx";
@@ -153,12 +154,20 @@ export function AskView({ repos }: { repos: Repo[] }) {
                 : "max-w-[90%] rounded-xl border bg-muted/40 px-3 py-2 text-sm"
             }>
               {m.role === "user" ? m.text : <div className="wiki-prose text-sm"><Markdown text={m.text} /></div>}
-              {m.role === "assistant" && m.sources && m.sources.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1 border-t pt-2">
-                  <span className="text-[11px] text-muted-foreground">{t("ask.sources")}</span>
-                  {m.sources.slice(0, 6).map((s) => (
-                    <Badge key={s} variant="outline" className="font-mono text-[10px]">{s}</Badge>
-                  ))}
+              {m.role === "assistant" && (
+                <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-2">
+                  <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]"
+                    onClick={() => void navigator.clipboard.writeText(m.text).then(() => toast.success(t("ask.copied")))}>
+                    <Copy className="size-3" />{t("ask.copy")}
+                  </Button>
+                  {(m.sources ?? []).length > 0 && (
+                    <>
+                      <span className="text-[11px] text-muted-foreground">{t("ask.sources")}</span>
+                      {m.sources!.slice(0, 6).map((s) => (
+                        <Badge key={s} variant="outline" className="font-mono text-[10px]">{s}</Badge>
+                      ))}
+                    </>
+                  )}
                 </div>
               )}
             </div>
