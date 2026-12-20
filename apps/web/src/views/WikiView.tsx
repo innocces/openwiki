@@ -13,6 +13,7 @@ import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
+import { WikiGraph } from "../components/WikiGraph.tsx";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "../components/ui/dialog.tsx";
@@ -46,10 +47,10 @@ export function WikiView({ repoId, repos, eventLog }: {
   const [tick, setTick] = useState(0);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [leftTab, setLeftTab] = useState<"toc" | "graph" | "git">("toc");
+  const [graphFull, setGraphFull] = useState(false);
   const [gitInfo, setGitInfo] = useState<{ commits: { hash: string; date: string; subject: string }[]; triggerHash: string } | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [findText, setFindText] = useState("");
-  const graphRef = useRef<HTMLDivElement>(null);
   const initialPagePicked = useRef(false);
   const [retryJob, setRetryJob] = useState<Job | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -123,52 +124,6 @@ export function WikiView({ repoId, repos, eventLog }: {
     void loadDetail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoId]);
-
-  // 知识图谱：用 Mermaid 展示页面的父子关系
-  useEffect(() => {
-    if (leftTab !== "graph" || !detail?.pages.length || !graphRef.current) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const mermaid = (await import("mermaid")).default;
-        mermaid.initialize({
-          startOnLoad: false,
-          theme: document.documentElement.classList.contains("light") ? "light" : "dark",
-          securityLevel: "strict",
-        });
-        const ids = new Map(detail.pages.map((p) => [p.page_key, p.page_key.replace(/[^A-Za-z0-9_]/g, "_")]));
-        const lines = ["flowchart TD"];
-        for (const p of detail.pages) {
-          lines.push(`  ${ids.get(p.page_key)}["${String(pageTitle(p)).replace(/"/g, "'")}"]`);
-        }
-        for (const p of detail.pages) {
-          if (p.parent_key && ids.has(p.parent_key)) {
-            lines.push(`  ${ids.get(p.parent_key)} --> ${ids.get(p.page_key)}`);
-          }
-        }
-        const { svg } = await mermaid.render(`ow-graph-${Date.now()}`, lines.join("\n"));
-        if (!cancelled && graphRef.current) {
-          graphRef.current.innerHTML = svg;
-          const idToKey = new Map([...ids].map(([key, id]) => [id, key]));
-          for (const node of Array.from(graphRef.current.querySelectorAll("g.node, g[class*=node], g[id^=flowchart]"))) {
-            const el = node as unknown as HTMLElement;
-            const label = (el.textContent ?? "").trim();
-            // Mermaid 各版本节点 id 结构不同：优先 id 映射，其次用渲染文本匹配页面标题
-            const nid = (el.id || "").replace(/^flowchart-/, "").replace(/-\d+$/, "");
-            const pageKey = idToKey.get(nid)
-              ?? [...idToKey].find(([id]) => el.id.includes(id))?.[1]
-              ?? detail?.pages.find((p) => pageTitle(p) === label)?.page_key;
-            if (pageKey) {
-              el.style.cursor = "pointer";
-              el.title = label;
-              el.onclick = () => { setActivePage(pageKey); setLeftTab("toc"); };
-            }
-          }
-        }
-      } catch { /* 渲染失败时保留空容器 */ }
-    })();
-    return () => { cancelled = true; };
-  }, [leftTab, detail?.pages, lang]);
 
   // 单知识库模型覆盖（保存到 repo.settings.model）
   useEffect(() => {
@@ -406,7 +361,14 @@ export function WikiView({ repoId, repos, eventLog }: {
             <>
               <h1 className="text-2xl font-semibold tracking-tight">{t("wiki.graphTab")}</h1>
               <p className="mt-1 text-sm text-muted-foreground">{t("wiki.graphHint")} · {t("wiki.graphClickHint")}</p>
-              <div ref={graphRef} className="mt-6 min-h-[460px] w-full" />
+              <div className="mt-5 h-[560px]">
+                <WikiGraph
+                  pages={detail.pages}
+                  titleOf={pageTitle}
+                  onNavigate={(key) => { setActivePage(key); setLeftTab("toc"); }}
+                  onFullscreen={() => setGraphFull(true)}
+                />
+              </div>
             </>
           ) : activePage ? (
             <PageReader
@@ -465,6 +427,22 @@ export function WikiView({ repoId, repos, eventLog }: {
               {retryBusy ? t("wiki.retrying") : t("wiki.retry")}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={graphFull} onOpenChange={setGraphFull}>
+        <DialogContent className="flex h-[86vh] max-w-[94vw] flex-col">
+          <DialogHeader>
+            <DialogTitle>{t("wiki.graphTab")}</DialogTitle>
+            <DialogDescription>{t("wiki.graphClickHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1">
+            <WikiGraph
+              pages={detail?.pages ?? []}
+              titleOf={pageTitle}
+              onNavigate={(key) => { setActivePage(key); setLeftTab("toc"); setGraphFull(false); }}
+            />
+          </div>
         </DialogContent>
       </Dialog>
     </div>

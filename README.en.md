@@ -40,8 +40,10 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 |---|---|
 | ![Wiki reader](docs/screenshots/wiki-reader.png) | ![Ask](docs/screenshots/ask.png) |
 | *Wiki reader: TOC · Mermaid · bilingual · find · HTML export* | *Ask: grounded answers with sources and persisted history* |
-| ![Knowledge bases](docs/screenshots/repos.png) | ![Shortcuts](docs/screenshots/shortcuts.png) |
-| *Knowledge bases: lock / unlock · delete · DB export* | *Shortcuts: `/` search · `?` help · find and navigate* |
+| ![Knowledge graph](docs/screenshots/graph.png) | ![Shortcuts](docs/screenshots/shortcuts.png) |
+| *Radial graph: zoom / pan / click to open a page* | *Shortcuts: `/` search · `?` help · find and navigate* |
+| ![Knowledge bases](docs/screenshots/repos.png) | |
+| *Knowledge bases: lock / unlock · delete · DB export* | |
 | ![Add repository](docs/screenshots/add-repo.png) | ![Models](docs/screenshots/models.png) |
 | *Add repository: native folder picker / remote URL · model picker* | *Models: free-model list with transparent scoring* |
 | ![Search](docs/screenshots/search.png) | ![Environment](docs/screenshots/setup.png) |

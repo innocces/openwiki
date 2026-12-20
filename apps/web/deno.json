@@ -39,7 +39,7 @@
     "@tailwindcss/vite": "npm:@tailwindcss/vite@^4.3.5",
     "tailwindcss": "npm:tailwindcss@^4.3.5",
     "vite": "npm:vite@^8.4.4",
-    "i18next": "npm:i18next@^27.2.13",
+    "i18next": "npm:i18next@^27.2.15",
     "react-i18next": "npm:react-i18next@^18.0.3",
     "@tauri-apps/plugin-http": "npm:@tauri-apps/plugin-http@^2.10.0",
     "@tauri-apps/plugin-dialog": "npm:@tauri-apps/plugin-dialog@2.9.0",

@@ -75,11 +75,14 @@ jobs:
       # 四个平台并行构建，显式安装依赖避免 nodeModulesDir auto 并发竞态导致偶发失败
       - name: Install deps
         shell: bash
+        env:
+          npm_config_fetch_retries: "5"
+          npm_config_fetch_retry_maxtimeout: "60000"
         run: |
           # 四个平台并行安装依赖偶发网络/registry 波动，重试 5 次并逐步退避
           for i in 1 2 3 4 5; do
             echo "deno install attempt $i ($(date -u +%H:%M:%S))"
-            if deno install; then exit 0; fi
+            if deno install --node-modules-dir=auto; then exit 0; fi
             echo "deno install failed (attempt $i), retrying in $((i*15))s..."
             sleep $((i*15))
           done

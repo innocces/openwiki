@@ -31,13 +31,13 @@
     "npm:@vitejs/plugin-react@^6.3.1": "6.3.1_vite@8.4.4_@types+node@26.6.12",
     "npm:class-variance-authority@~0.7.1": "0.7.1",
     "npm:clsx@^2.1.1": "2.1.1",
-    "npm:i18next@^27.2.13": "27.2.13",
+    "npm:i18next@^27.2.15": "27.2.15",
     "npm:lucide-react@^1.94.0": "1.94.0_react@19.3.1",
     "npm:marked@^18.4.2": "18.4.2",
     "npm:mermaid@13": "13.0.0",
     "npm:pg@^8.23.1": "8.23.1",
     "npm:react-dom@^19.3.1": "19.3.1_react@19.3.1",
-    "npm:react-i18next@^18.0.3": "18.0.3_i18next@27.2.13_react@19.3.1",
+    "npm:react-i18next@^18.0.3": "18.0.3_i18next@27.2.15_react@19.3.1",
     "npm:react@^19.3.1": "19.3.1",
     "npm:repomix@*": "1.19.0",
     "npm:repomix@^1.19.0": "1.19.0",
@@ -2621,8 +2621,8 @@
         "ms"
       ]
     },
-    "i18next@27.2.13": {
-      "integrity": "sha512-0B1hvWlkZiKAv42gbpafbzV/q6UIUv4p4ZuQgUOjNa66DvZRVzizA47gXTzA+dgJaUDAnX0YF2oUpC1P0QwSgw=="
+    "i18next@27.2.15": {
+      "integrity": "sha512-DugSlmNSb3gaEa7Hm+DZgAJGx8D6U35fadkAbVHTwxL6JGOPX3yS7QfkAFwxzThl2xOoVk1CSRdaLazQ7wm+Ww=="
     },
     "iconv-lite@0.7.3": {
       "integrity": "sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==",
@@ -3093,7 +3093,7 @@
         "scheduler"
       ]
     },
-    "react-i18next@18.0.3_i18next@27.2.13_react@19.3.1": {
+    "react-i18next@18.0.3_i18next@27.2.15_react@19.3.1": {
       "integrity": "sha512-S84rtVuaKuiRtoCOspbGEaDlFjka+KvK/A5YCOr4LQ41XF3iJOrJ5rqQTD/jJHFVUf6X1i4ZMN5PGGgpz8NN6g==",
       "dependencies": [
         "html-parse-stringify",
@@ -3744,7 +3744,7 @@
           "npm:@tauri-apps/plugin-updater@^2.14.1",
           "npm:class-variance-authority@~0.7.1",
           "npm:clsx@^2.1.1",
-          "npm:i18next@^27.2.13",
+          "npm:i18next@^27.2.15",
           "npm:lucide-react@^1.94.0",
           "npm:marked@^18.4.2",
           "npm:mermaid@13",

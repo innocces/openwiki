@@ -1,6 +1,7 @@
 // 生成 deps-licenses.yaml：记录当前版本实际用到的全部依赖及许可证，随版本一起提交/发布。
 // 来源：deno.lock（npm / jsr 精确版本）+ node_modules 的 package.json（license）+ Cargo.lock（Rust crates）。
-const root = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+// Windows 下 URL.pathname 形如 /C:/...，需去掉前导斜杠才能作为文件路径
+const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1").replace(/\/$/, "");
 const join = (...parts: string[]) => parts.join("/");
 const version = JSON.parse(await Deno.readTextFile(join(root, "deno.json"))).version as string;
 const lock = JSON.parse(await Deno.readTextFile(join(root, "deno.lock"))) as {
