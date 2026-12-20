@@ -1,6 +1,6 @@
 # 由 scripts/gen-deps-licenses.ts 自动生成，请勿手改
-version: "0.1.32"
-generated_at: "2026-12-20T01:46:48.411Z"
+version: "0.1.33"
+generated_at: "2026-12-20T02:11:35.139Z"
 npm_count: 569
 jsr_count: 5
 specifier_count: 49

@@ -86,8 +86,10 @@ jobs:
             echo "deno install failed (attempt $i), retrying in $((i*15))s..."
             sleep $((i*15))
           done
-          echo "::error::deno install failed after 5 attempts"
+          echo "deno install failed after 5 attempts, trying China mirror registry"
           df -h . || true
+          if NPM_CONFIG_REGISTRY=https://registry.npmmirror.com deno install --node-modules-dir=auto --reload; then exit 0; fi
+          echo "::error::deno install failed with mirror too"
           exit 1
 
       - name: Build web UI
