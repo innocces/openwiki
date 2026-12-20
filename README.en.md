@@ -40,7 +40,9 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 |---|---|
 | ![Wiki reader](docs/screenshots/wiki-reader.png) | ![Ask](docs/screenshots/ask.png) |
 | *Wiki reader: TOC · Mermaid · bilingual · find · HTML export* | *Ask: grounded answers with sources and persisted history* |
-| ![Knowledge graph](docs/screenshots/graph.png) | ![Shortcuts](docs/screenshots/shortcuts.png) |
+| ![Knowledge graph](docs/screenshots/graph.png) | ![Slides](docs/screenshots/slides.png) |
+| *Radial graph: zoom / pan / click to open a page* | *Slides: auto-generated from wiki, arrow keys to navigate* |
+| ![Shortcuts](docs/screenshots/shortcuts.png) | |
 | *Radial graph: zoom / pan / click to open a page* | *Shortcuts: `/` search · `?` help · find and navigate* |
 | ![Knowledge bases](docs/screenshots/repos.png) | |
 | *Knowledge bases: lock / unlock · delete · DB export* | |

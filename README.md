@@ -45,8 +45,10 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 |---|---|
 | ![Wiki 阅读器](docs/screenshots/wiki-reader.png) | ![知识库问答](docs/screenshots/ask.png) |
 | *Wiki 阅读器：目录树 · Mermaid 图 · 双语正文 · 页内查找 · HTML 导出* | *知识库问答：选库提问 · 引用来源 · 历史持久化* |
-| ![知识图谱](docs/screenshots/graph.png) | ![快捷键](docs/screenshots/shortcuts.png) |
-| *放射状知识图谱：可缩放 / 拖拽 / 点击跳转* | *快捷键：`/` 检索 · `?` 帮助 · 页内查找与翻页* |
+| ![知识图谱](docs/screenshots/graph.png) | ![演示模式](docs/screenshots/slides.png) |
+| *放射状知识图谱：可缩放 / 拖拽 / 点击跳转* | *演示模式：由 Wiki 自动生成幻灯片，方向键翻页* |
+| ![快捷键](docs/screenshots/shortcuts.png) | |
+| *快捷键：`/` 检索 · `?` 帮助 · 页内查找与翻页* | |
 | ![知识库管理](docs/screenshots/repos.png) | |
 | *知识库管理：锁定 / 解锁 · 删除保护 · 导出数据库* | |
 | ![引入仓库](docs/screenshots/add-repo.png) | ![模型管理](docs/screenshots/models.png) |

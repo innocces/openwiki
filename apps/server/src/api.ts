@@ -79,7 +79,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.36",
+        app: "openwiki-server", version: "0.1.37",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -375,6 +375,31 @@ h1,h2,h3{line-height:1.3}a{color:#0969da}nav{padding:1rem;background:#f6f8fa;bor
 pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-family:ui-monospace,monospace}hr{border:0;border-top:1px solid #d0d7de;margin:2rem 0}</style></head>
 <body><h1>${esc(repo.name)}</h1><nav><strong>目录</strong><br>${toc}</nav>${body}<footer><hr>由 OpenWiki 生成 · ${new Date().toISOString().slice(0, 10)}</footer></body></html>`;
       return json({ html, filename: `${repo.name.replace(/[^\w\u4e00-\u9fa5-]/g, "_")}-wiki.html` });
+    }
+
+    // ---------- 由 wiki 页面生成演示大纲（无需 LLM，纯本地解析） ----------
+    const slidesMatch = path.match(/^\/api\/repos\/(\d+)\/slides$/);
+    if (slidesMatch && method === "GET") {
+      const repoId = Number(slidesMatch[1]);
+      const lang = url.searchParams.get("lang") === "en" ? "en" : "zh";
+      const pages = db().prepare(`
+        SELECT ${lang === "en" ? "COALESCE(title_en,title) AS title, COALESCE(content_md_en,content_md) AS content_md" : "title, content_md"}
+        FROM wiki_page WHERE repo_id=? AND status='done' ORDER BY order_idx
+      `).all(repoId) as { title: string; content_md: string | null }[];
+      const slides = pages.filter((p) => p.content_md?.trim()).map((p) => {
+        const bullets: string[] = [];
+        for (const line of (p.content_md ?? "").split("\n")) {
+          const m = /^#{2,4}\s+(.+)$/.exec(line.trim());
+          if (m) bullets.push(m[1].replace(/[`*_]/g, "").trim());
+          else if (/^\s*[-*]\s+/.test(line)) {
+            const t = line.replace(/^\s*[-*]\s+/, "").replace(/[`*_]/g, "").trim();
+            if (t.length > 8 && t.length < 120) bullets.push(t);
+          }
+          if (bullets.length >= 8) break;
+        }
+        return { title: p.title, bullets: bullets.slice(0, 8) };
+      });
+      return json({ slides });
     }
 
     // ---------- pages ----------

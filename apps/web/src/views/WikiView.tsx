@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlarmClock, BookOpenText, CircleAlert, CircleCheck, CircleDashed, CircleX,
-  Bot, ChevronDown, ChevronRight, ChevronUp, Coins, Copy, Download, RefreshCw, Search, Sparkles, Terminal,
+  Bot, ChevronDown, ChevronRight, ChevronUp, Coins, Copy, Download, Presentation, RefreshCw, Search, Sparkles, Terminal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import { WikiGraph } from "../components/WikiGraph.tsx";
+import { SlidesDialog } from "../components/SlidesDialog.tsx";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "../components/ui/dialog.tsx";
@@ -48,6 +49,7 @@ export function WikiView({ repoId, repos, eventLog }: {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [leftTab, setLeftTab] = useState<"toc" | "graph" | "git">("toc");
   const [graphFull, setGraphFull] = useState(false);
+  const [slidesOpen, setSlidesOpen] = useState(false);
   const [gitInfo, setGitInfo] = useState<{ commits: { hash: string; date: string; subject: string }[]; triggerHash: string } | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [findText, setFindText] = useState("");
@@ -376,6 +378,7 @@ export function WikiView({ repoId, repos, eventLog }: {
               pageKey={activePage}
               pages={detail.pages}
               onNavigate={setActivePage}
+              onSlides={() => setSlidesOpen(true)}
               findText={findText}
               findOpen={findOpen}
               onFindOpenChange={setFindOpen}
@@ -429,6 +432,8 @@ export function WikiView({ repoId, repos, eventLog }: {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <SlidesDialog open={slidesOpen} onOpenChange={setSlidesOpen} repoId={repoId} lang={lang} />
 
       <Dialog open={graphFull} onOpenChange={setGraphFull}>
         <DialogContent className="flex h-[86vh] max-w-[94vw] flex-col">
@@ -644,8 +649,9 @@ function QuotaCountdown({ resumeAt }: { resumeAt: string }) {
   );
 }
 
-function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, onFindOpenChange, onFindTextChange }: {
+function PageReader({ repoId, pageKey, pages, onNavigate, onSlides, findText, findOpen, onFindOpenChange, onFindTextChange }: {
   repoId: number; pageKey: string; pages: PageMeta[]; onNavigate: (key: string) => void;
+  onSlides: () => void;
   findText: string; findOpen: boolean;
   onFindOpenChange: (v: boolean) => void; onFindTextChange: (v: string) => void;
 }) {
@@ -801,6 +807,9 @@ function PageReader({ repoId, pageKey, pages, onNavigate, findText, findOpen, on
               </Button>
               <Button variant="outline" size="sm" onClick={() => void copy()}>
                 <Copy />{copied ? t("wiki.copied") : t("wiki.copyPage")}
+              </Button>
+              <Button variant="outline" size="sm" onClick={onSlides}>
+                <Presentation className="size-4" />{t("wiki.slides")}
               </Button>
               <Button variant="outline" size="sm" onClick={() => void exportAll()}>
                 <Download />{t("wiki.exportAll")}

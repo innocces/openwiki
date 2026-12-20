@@ -60,7 +60,7 @@ const PLATFORMS = [
   { key: "linux-rpm", os: "Linux (rpm)", fmt: ".rpm", test: /x86_64\.rpm$/ },
   { key: "linux-appimage", os: "Linux (AppImage)", fmt: ".AppImage", test: /\.AppImage$/ },
 ];
-const SHOTS = ["wiki-reader", "graph", "ask", "search", "bots", "repos", "shortcuts", "models", "licenses", "setup"];
+const SHOTS = ["wiki-reader", "graph", "slides", "ask", "search", "bots", "repos", "shortcuts", "models", "licenses", "setup"];
 
 function detectPlatform(): string {
   const ua = navigator.userAgent.toLowerCase();
