@@ -67,7 +67,8 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           # 释放 runner 磁盘：Tauri release 构建 + node_modules 占用较大
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          # 注意：不要删 $AGENT_TOOLSDIRECTORY —— setup-deno 把 deno 装在那里
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
           df -h .
