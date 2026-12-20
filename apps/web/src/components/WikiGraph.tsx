@@ -1,5 +1,5 @@
 // 知识图谱：放射状层级布局（可缩放/拖拽/点击跳转），替代横向 Mermaid 流程图。
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import type { PageMeta } from "../api.ts";
 import { Button } from "./ui/button.tsx";
@@ -18,6 +18,29 @@ export function WikiGraph({ pages, titleOf, onNavigate, onFullscreen, compact = 
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const view = useRef({ zoom, pan });
+
+  useEffect(() => { view.current = { zoom, pan }; }, [zoom, pan]);
+
+  // 滚轮缩放：以光标为焦点，缩放前后光标下的图坐标保持不变
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const { zoom: z, pan } = view.current;
+      const next = Math.min(3, Math.max(0.4, z * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+      const ratio = next / z;
+      setZoom(next);
+      setPan({ x: px - (px - pan.x) * ratio, y: py - (py - pan.y) * ratio });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   const { nodes, edges, width, height } = useMemo(() => {
     const depth = new Map<string, number>();
@@ -66,7 +89,7 @@ export function WikiGraph({ pages, titleOf, onNavigate, onFullscreen, compact = 
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-1.5 pb-2">
-        <span className="mr-auto text-xs text-muted-foreground">{pages.length} 个页面 · 点击节点打开页面</span>
+        <span className="mr-auto text-xs text-muted-foreground">{pages.length} 个页面 · 滚轮以光标为中心缩放 · 点击节点打开页面</span>
         {onFullscreen && (
           <Button variant="outline" size="icon-sm" title="全屏查看" onClick={onFullscreen}><Maximize2 className="size-3.5" /></Button>
         )}
@@ -75,6 +98,7 @@ export function WikiGraph({ pages, titleOf, onNavigate, onFullscreen, compact = 
         <Button variant="outline" size="sm" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>重置</Button>
       </div>
       <div
+        ref={containerRef}
         className="relative min-h-0 flex-1 cursor-grab overflow-hidden rounded-xl border bg-muted/20 active:cursor-grabbing"
         onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; (e.target as Element).setPointerCapture?.(e.pointerId); }}
         onPointerMove={(e) => {

@@ -1,6 +1,6 @@
 {
   "name": "openwiki",
-  "version": "0.1.35",
+  "version": "0.1.36",
   "workspace": [
     "apps/server",
     "apps/web",
