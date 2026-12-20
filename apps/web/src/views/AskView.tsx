@@ -1,6 +1,6 @@
 // 知识库问答：基于已生成 wiki 的检索上下文，由免费模型回答。
 import { useEffect, useRef, useState } from "react";
-import { Brain, Copy, FileText, LoaderCircle, MessageSquare, Search, Send, Sparkles, Trash2 } from "lucide-react";
+import { Brain, Copy, Download, FileText, LoaderCircle, MessageSquare, Search, Send, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { apiStream, type Repo } from "../api.ts";
@@ -105,12 +105,23 @@ export function AskView({ repos }: { repos: Repo[] }) {
           <p className="mt-1 text-sm text-muted-foreground">{t("ask.subtitle")}</p>
         </div>
         {messages.length > 0 && (
-          <Button variant="outline" size="sm" onClick={() => {
-            setMessages([]);
-            if (repoId > 0) localStorage.removeItem(historyKey(repoId));
-          }}>
-            <Trash2 />{t("ask.clear")}
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => {
+              const md = messages.map((m) => `## ${m.role === "user" ? t("ask.you") : t("ask.assistant")}\n\n${m.text}`).join("\n\n---\n\n");
+              const url = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
+              const a = document.createElement("a");
+              a.href = url; a.download = `openwiki-ask-${repoId}.md`; a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}>
+              <Download className="size-3.5" />{t("ask.export")}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => {
+              setMessages([]);
+              if (repoId > 0) localStorage.removeItem(historyKey(repoId));
+            }}>
+              <Trash2 />{t("ask.clear")}
+            </Button>
+          </div>
         )}
       </div>
 
