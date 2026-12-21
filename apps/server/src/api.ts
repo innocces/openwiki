@@ -394,26 +394,29 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
         let buffer: string[] = [];
         const flush = () => {
           const text = clean(buffer.join(" "));
-          if (heading && text.length > 12) bullets.push(`${heading}：${text.slice(0, 130)}`);
-          else if (!heading && text.length > 12) bullets.push(text.slice(0, 130));
+          if (heading && text.length > 12) bullets.push(`${heading}：${text.slice(0, 90)}`);
+          else if (!heading && text.length > 12) bullets.push(text.slice(0, 90));
           buffer = [];
         };
+        let inCode = false;
         for (const line of lines) {
           const t = line.trim();
+          if (t.startsWith("```")) { inCode = !inCode; flush(); continue; }
+          if (inCode) continue;
           const m = /^#{2,4}\s+(.+)$/.exec(t);
           if (m) { flush(); heading = clean(m[1]); continue; }
-          if (!t || /^(#|```|---|\||>)/.test(t)) continue;
+          if (!t || /^(#|---|\||>|flowchart|graph\s|sequenceDiagram|erDiagram)/i.test(t) || t.includes("-->")) continue;
           if (/^\s*[-*]\s+/.test(t)) { buffer.push(t.replace(/^\s*[-*]\s+/, "")); continue; }
           buffer.push(t);
-          if (buffer.join(" ").length > 180) flush();
+          if (buffer.join(" ").length > 140) flush();
         }
         flush();
         const seen = new Set<string>();
-        const unique = bullets.filter((b) => !seen.has(b) && seen.add(b)).slice(0, 5);
+        const unique = bullets.filter((b) => !seen.has(b) && seen.add(b)).slice(0, 4);
         // 没有小标题时，用页面首段作为概要
         if (unique.length === 0) {
           const intro = clean(lines.filter((l) => l.trim() && !/^#|^```/.test(l.trim())).slice(0, 3).join(" "));
-          unique.push(intro.slice(0, 160) || p.title);
+          unique.push(intro.slice(0, 100) || p.title);
         }
         return { title: p.title, bullets: unique };
       });

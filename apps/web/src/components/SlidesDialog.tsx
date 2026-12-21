@@ -39,16 +39,16 @@ export function SlidesDialog({ open, onOpenChange, repoId, lang }: {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Presentation className="size-4" />演示模式</DialogTitle>
         </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col justify-center px-8">
+        <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-8 py-4">
           {!s ? <p className="text-center text-muted-foreground">正在生成演示大纲…</p> : (
             <>
               <p className="mb-2 text-xs uppercase tracking-widest text-primary">OpenWiki · 知识库演示</p>
-              <h2 className="text-4xl font-semibold leading-tight">{s.title}</h2>
-              <ul className="mt-10 space-y-5">
+              <h2 className="text-3xl font-semibold leading-tight">{s.title}</h2>
+              <ul className="mt-8 space-y-4">
                 {s.bullets.map((b, i) => (
-                  <li key={i} className="flex gap-4 text-xl leading-relaxed text-foreground/85">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-semibold text-primary">{i + 1}</span>
-                    <span>{b}</span>
+                  <li key={i} className="flex gap-3 text-base leading-relaxed text-foreground/85">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">{i + 1}</span>
+                    <span className="line-clamp-3">{b}</span>
                   </li>
                 ))}
               </ul>
