@@ -46,7 +46,9 @@ export function SearchView({ repos }: { repos: Repo[] }) {
     setBusy(true);
     setError(null);
     try {
-      const d = await api<{ hits: Hit[] }>(`/api/search?repoId=${repoId}&q=${encodeURIComponent(q)}`);
+      const d = repoId === 0
+        ? await api<{ hits: Hit[] }>(`/api/search/all?q=${encodeURIComponent(q)}`)
+        : await api<{ hits: Hit[] }>(`/api/search?repoId=${repoId}&q=${encodeURIComponent(q)}`);
       setHits(d.hits);
     } catch (e) {
       setError((e as Error).message);
@@ -68,6 +70,7 @@ export function SearchView({ repos }: { repos: Repo[] }) {
             <SelectValue placeholder={repos.length ? t("search.pickRepo") : t("search.noRepo")} />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="0">{t("search.allRepos")}</SelectItem>
             {repos.map((r) => (
               <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
             ))}

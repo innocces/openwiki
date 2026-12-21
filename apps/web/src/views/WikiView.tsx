@@ -769,62 +769,65 @@ function PageReader({ repoId, pageKey, pages, onNavigate, onSlides, findText, fi
         <p className="text-sm text-muted-foreground">{t("wiki.rendering")}</p>
       ) : (
         <>
-          <div className="mb-5 flex items-start justify-between gap-3 rounded-lg border bg-card px-3 py-2">
-            <details className="min-w-0 flex-1">
-              <summary className="cursor-pointer text-xs font-medium">{t("wiki.toc")}（{headings.length}）</summary>
-              {headings.length > 0 && (
-                <ul className="mt-2 space-y-1">
-                  {headings.map((h) => (
-                    <li key={h.id} className={h.level === 3 ? "pl-4" : ""}>
-                      <a href={`#${h.id}`} className="text-xs text-primary hover:underline">{h.title}</a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </details>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {findOpen && (
-                <>
-                  <Input
-                    value={findText}
-                    onChange={(e) => onFindTextChange(e.target.value)}
-                    placeholder={t("wiki.findPlaceholder")}
-                    className="h-7 w-36 text-xs"
-                    autoFocus
-                  />
-                  <span className="whitespace-nowrap text-[11px] text-muted-foreground">
-                    {findCount ? `${findIndex.current + 1}/${findCount}` : "0"}
-                  </span>
-                  <Button variant="outline" size="icon-sm" title={t("wiki.findPrev")} onClick={() => gotoFind(-1)}><ChevronUp className="size-3.5" /></Button>
-                  <Button variant="outline" size="icon-sm" title={t("wiki.findNext")} onClick={() => gotoFind(1)}><ChevronDown className="size-3.5" /></Button>
-                </>
-              )}
-              <Button variant="outline" size="sm" onClick={() => {
-                onFindOpenChange(!findOpen);
-                if (findOpen) onFindTextChange("");
-              }}>
-                <Search className="size-3.5" />{t("wiki.find")}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => void copy()}>
-                <Copy />{copied ? t("wiki.copied") : t("wiki.copyPage")}
-              </Button>
-              <Button variant="outline" size="sm" onClick={onSlides}>
-                <Presentation className="size-4" />{t("wiki.slides")}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => void exportAll()}>
-                <Download />{t("wiki.exportAll")}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => void api<{ html: string; filename: string }>(
-                `/api/repos/${repoId}/export.html?lang=${lang}`,
-              ).then((d) => {
-                const url = URL.createObjectURL(new Blob([d.html], { type: "text/html;charset=utf-8" }));
-                const a = document.createElement("a");
-                a.href = url; a.download = d.filename; a.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-              })}>
-                <Download />{t("wiki.exportHtml")}
-              </Button>
+          <div className="mb-5 rounded-lg border bg-card">
+            <div className="flex flex-wrap items-start gap-2 px-3 py-2">
+              <details className="min-w-[120px] flex-1 basis-40">
+                <summary className="cursor-pointer text-xs font-medium">{t("wiki.toc")}（{headings.length}）</summary>
+                {headings.length > 0 && (
+                  <ul className="mt-2 space-y-1">
+                    {headings.map((h) => (
+                      <li key={h.id} className={h.level === 3 ? "pl-4" : ""}>
+                        <a href={`#${h.id}`} className="text-xs text-primary hover:underline">{h.title}</a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </details>
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <Button variant="outline" size="sm" onClick={() => {
+                  onFindOpenChange(!findOpen);
+                  if (findOpen) onFindTextChange("");
+                }}>
+                  <Search className="size-3.5" />{t("wiki.find")}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => void copy()}>
+                  <Copy />{copied ? t("wiki.copied") : t("wiki.copyPage")}
+                </Button>
+                <Button variant="outline" size="sm" onClick={onSlides}>
+                  <Presentation className="size-4" />{t("wiki.slides")}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => void exportAll()}>
+                  <Download />{t("wiki.exportAll")}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => void api<{ html: string; filename: string }>(
+                  `/api/repos/${repoId}/export.html?lang=${lang}`,
+                ).then((d) => {
+                  const url = URL.createObjectURL(new Blob([d.html], { type: "text/html;charset=utf-8" }));
+                  const a = document.createElement("a");
+                  a.href = url; a.download = d.filename; a.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                })}>
+                  <Download />{t("wiki.exportHtml")}
+                </Button>
+              </div>
             </div>
+            {findOpen && (
+              <div className="flex flex-wrap items-center gap-2 border-t px-3 py-2">
+                <Input
+                  value={findText}
+                  onChange={(e) => onFindTextChange(e.target.value)}
+                  placeholder={t("wiki.findPlaceholder")}
+                  className="h-8 w-56 text-xs"
+                  autoFocus
+                />
+                <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                  {findCount ? `${findIndex.current + 1}/${findCount}` : "0"}
+                </span>
+                <Button variant="outline" size="icon-sm" title={t("wiki.findPrev")} onClick={() => gotoFind(-1)}><ChevronUp className="size-3.5" /></Button>
+                <Button variant="outline" size="icon-sm" title={t("wiki.findNext")} onClick={() => gotoFind(1)}><ChevronDown className="size-3.5" /></Button>
+                <Button variant="ghost" size="sm" onClick={() => { onFindOpenChange(false); onFindTextChange(""); }}>{t("common.close")}</Button>
+              </div>
+            )}
           </div>
           <div ref={bodyRef}><Markdown text={md} repoId={repoId} findText={findText} /></div>
           <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">

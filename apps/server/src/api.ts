@@ -3,7 +3,7 @@ import { join, resolve } from "@std/path";
 import { DatabaseSync } from "node:sqlite";
 import { cfg, db, touch } from "./db.ts";
 import { subscribe, publish } from "./events.ts";
-import { searchRepo } from "./search.ts";
+import { searchRepo, searchAll } from "./search.ts";
 import { answerQuestion } from "./pipeline/llmtask.ts";
 import { serviceStatus, listAllModels, listProviders } from "./llm/opencode.ts";
 import { refreshModelsNow } from "./scheduler.ts";
@@ -79,7 +79,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.40",
+        app: "openwiki-server", version: "0.1.41",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -386,18 +386,36 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
         SELECT ${lang === "en" ? "COALESCE(title_en,title) AS title, COALESCE(content_md_en,content_md) AS content_md" : "title, content_md"}
         FROM wiki_page WHERE repo_id=? AND status='done' ORDER BY order_idx
       `).all(repoId) as { title: string; content_md: string | null }[];
+      const clean = (s: string) => s.replace(/[`*_]/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").trim();
       const slides = pages.filter((p) => p.content_md?.trim()).map((p) => {
+        const lines = (p.content_md ?? "").split("\n");
         const bullets: string[] = [];
-        for (const line of (p.content_md ?? "").split("\n")) {
-          const m = /^#{2,4}\s+(.+)$/.exec(line.trim());
-          if (m) bullets.push(m[1].replace(/[`*_]/g, "").trim());
-          else if (/^\s*[-*]\s+/.test(line)) {
-            const t = line.replace(/^\s*[-*]\s+/, "").replace(/[`*_]/g, "").trim();
-            if (t.length > 8 && t.length < 120) bullets.push(t);
-          }
-          if (bullets.length >= 8) break;
+        let heading = "";
+        let buffer: string[] = [];
+        const flush = () => {
+          const text = clean(buffer.join(" "));
+          if (heading && text.length > 12) bullets.push(`${heading}：${text.slice(0, 130)}`);
+          else if (!heading && text.length > 12) bullets.push(text.slice(0, 130));
+          buffer = [];
+        };
+        for (const line of lines) {
+          const t = line.trim();
+          const m = /^#{2,4}\s+(.+)$/.exec(t);
+          if (m) { flush(); heading = clean(m[1]); continue; }
+          if (!t || /^(#|```|---|\||>)/.test(t)) continue;
+          if (/^\s*[-*]\s+/.test(t)) { buffer.push(t.replace(/^\s*[-*]\s+/, "")); continue; }
+          buffer.push(t);
+          if (buffer.join(" ").length > 180) flush();
         }
-        return { title: p.title, bullets: bullets.slice(0, 8) };
+        flush();
+        const seen = new Set<string>();
+        const unique = bullets.filter((b) => !seen.has(b) && seen.add(b)).slice(0, 5);
+        // 没有小标题时，用页面首段作为概要
+        if (unique.length === 0) {
+          const intro = clean(lines.filter((l) => l.trim() && !/^#|^```/.test(l.trim())).slice(0, 3).join(" "));
+          unique.push(intro.slice(0, 160) || p.title);
+        }
+        return { title: p.title, bullets: unique };
       });
       return json({ slides });
     }
@@ -429,6 +447,12 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
       const q = url.searchParams.get("q") ?? "";
       if (!repoId || !q.trim()) return json({ error: "repoId 与 q 必填" }, 400);
       const hits = await searchRepo(repoId, q, 20);
+      return json({ hits: hits.map((h) => ({ path: h.path, content: h.content.slice(0, 800), score: h.score })) });
+    }
+    if (path === "/api/search/all" && method === "GET") {
+      const q = url.searchParams.get("q") ?? "";
+      if (!q.trim()) return json({ hits: [] });
+      const hits = await searchAll(q, 20);
       return json({ hits: hits.map((h) => ({ path: h.path, content: h.content.slice(0, 800), score: h.score })) });
     }
     if (path === "/api/qa/stream" && method === "POST") {

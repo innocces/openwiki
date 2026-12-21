@@ -364,6 +364,7 @@ const zhCN = {
   search: {
     title: "检索",
     subtitle: "本地全文索引 · 离线可用 · 配置 embedding key 后自动混合语义检索",
+    allRepos: "全部知识库",
     pickRepo: "选择仓库",
     noRepo: "先引入仓库",
     placeholder: "搜索代码、概念、机制…",
@@ -769,6 +770,7 @@ const en = {
   search: {
     title: "Search",
     subtitle: "Local full-text index · works offline · hybrid semantic search once an embedding key is configured",
+    allRepos: "All knowledge bases",
     pickRepo: "Choose repository",
     noRepo: "Add a repository first",
     placeholder: "Search code, concepts, mechanisms…",
