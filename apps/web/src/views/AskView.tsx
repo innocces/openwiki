@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Brain, Copy, Download, FileText, LoaderCircle, MessageSquare, Search, Send, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { apiStream, type Repo } from "../api.ts";
+import { api, apiStream, type Repo } from "../api.ts";
 import { Markdown } from "../components/Markdown.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -28,6 +28,7 @@ export function AskView({ repos }: { repos: Repo[] }) {
   const [stage, setStage] = useState<string | null>(null);
   const [hits, setHits] = useState<Hit[]>([]);
   const [thoughts, setThoughts] = useState<string[]>([]);
+  const [samples, setSamples] = useState<string[]>([]);
   const startedAt = useRef(0);
   const [elapsed, setElapsed] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -35,6 +36,22 @@ export function AskView({ repos }: { repos: Repo[] }) {
   useEffect(() => {
     if (repoId < 0 && repos.length > 0) setRepoId(repos[0].id);
   }, [repos, repoId]);
+
+  // 根据该知识库的实际页面动态生成示例问题
+  useEffect(() => {
+    if (repoId < 0) { setSamples([]); return; }
+    void api<{ pages: { title: string; title_en?: string | null; status: string }[] }>(
+      `/api/repos/${repoId}`,
+    ).then((d) => {
+      const isZh = i18n.language.toLowerCase().startsWith("zh");
+      const titles = d.pages.filter((p) => p.status === "done")
+        .map((p) => (isZh ? p.title : (p.title_en || p.title)))
+        .slice(0, 3);
+      setSamples(titles.length
+        ? titles.map((title) => t("ask.sampleAbout", { title }))
+        : [t("ask.sample1"), t("ask.sample2"), t("ask.sample3")]);
+    }).catch(() => setSamples([]));
+  }, [repoId, i18n.language, t]);
 
   // 每个知识库独立保存最近的问答历史
   useEffect(() => {
@@ -145,7 +162,7 @@ export function AskView({ repos }: { repos: Repo[] }) {
             <Sparkles className="size-8 opacity-60" />
             <p className="text-sm">{t("ask.empty")}</p>
             <div className="flex flex-wrap justify-center gap-2">
-              {[t("ask.sample1"), t("ask.sample2"), t("ask.sample3")].map((q) => (
+              {(samples.length ? samples : [t("ask.sample1"), t("ask.sample2"), t("ask.sample3")]).map((q) => (
                 <button
                   key={q}
                   type="button"

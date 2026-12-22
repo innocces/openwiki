@@ -1,6 +1,6 @@
 # 由 scripts/gen-deps-licenses.ts 自动生成，请勿手改
-version: "0.1.42"
-generated_at: "2026-12-22T15:12:37.210Z"
+version: "0.1.43"
+generated_at: "2026-12-22T15:35:11.077Z"
 npm_count: 569
 jsr_count: 5
 specifier_count: 49
@@ -2174,7 +2174,7 @@ cargo:
   - name: "openssl-sys"
     version: "0.9.118"
   - name: "openwiki"
-    version: "0.1.41"
+    version: "0.1.42"
   - name: "option-ext"
     version: "0.2.0"
   - name: "os_pipe"
