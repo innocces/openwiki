@@ -12,7 +12,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "../components/ui/select.tsx";
 
-interface Message { role: "user" | "assistant"; text: string; sources?: string[] }
+interface Message { role: "user" | "assistant"; text: string; sources?: string[]; deep?: boolean }
 interface Hit { path: string; score: number; preview: string }
 
 const historyKey = (repoId: number) => `openwiki-ask-${repoId}`;
@@ -82,7 +82,7 @@ export function AskView({ repos }: { repos: Repo[] }) {
           case "hits": setHits((ev.hits ?? []) as Hit[]); break;
           case "thought": setThoughts((prev) => [...prev, String(ev.text ?? "")].slice(-4)); break;
           case "answer":
-            setMessages((prev) => [...prev, { role: "assistant", text: String(ev.answer ?? ""), sources: (ev.sources ?? []) as string[] }]);
+            setMessages((prev) => [...prev, { role: "assistant", text: String(ev.answer ?? ""), sources: (ev.sources ?? []) as string[], deep }]);
             break;
           case "error": setError(String(ev.text ?? "")); break;
         }
@@ -167,6 +167,7 @@ export function AskView({ repos }: { repos: Repo[] }) {
               {m.role === "user" ? m.text : <div className="wiki-prose text-sm"><Markdown text={m.text} /></div>}
               {m.role === "assistant" && (
                 <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-2">
+                  {m.deep && <Badge variant="outline" className="text-[10px]">{t("ask.deep")}</Badge>}
                   <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]"
                     onClick={() => void navigator.clipboard.writeText(m.text).then(() => toast.success(t("ask.copied")))}>
                     <Copy className="size-3" />{t("ask.copy")}
