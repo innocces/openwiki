@@ -336,8 +336,18 @@ function persistPlans(repoId: number, jobId: number, plans: PagePlan[]) {
       title=excluded.title, title_en=excluded.title_en, parent_key=excluded.parent_key, order_idx=excluded.order_idx,
       summary=excluded.summary, summary_en=excluded.summary_en, file_refs=excluded.file_refs, updated_at=datetime('now')
   `);
+  // 防止多次增量后产生同名重复页：同名计划复用已有 page_key，并去除重复标题
+  const done = d.prepare("SELECT page_key, title FROM wiki_page WHERE repo_id=? AND status='done'").all(repoId) as
+    { page_key: string; title: string }[];
+  const seenTitles = new Set<string>();
+  const cleanPlans = plans
+    .filter((p) => { const k = p.title.trim(); if (seenTitles.has(k)) return false; seenTitles.add(k); return true; })
+    .map((p) => {
+      const hit = done.find((e) => e.title === p.title && e.page_key !== p.key);
+      return hit ? { ...p, key: hit.page_key } : p;
+    });
   let seq = 0;
-  plans.forEach((p, i) => {
+  cleanPlans.forEach((p, i) => {
     ins.run(repoId, p.key, p.title, p.title_en ?? p.title, p.parent_key, i, p.summary, p.summary_en ?? p.summary, JSON.stringify(p.file_refs));
     // 已完成的页面不重建步骤（断点续跑：重跑 structure 不重复烧额度）
     const existing = d.prepare(
