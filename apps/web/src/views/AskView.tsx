@@ -44,9 +44,8 @@ export function AskView({ repos }: { repos: Repo[] }) {
       `/api/repos/${repoId}`,
     ).then((d) => {
       const isZh = i18n.language.toLowerCase().startsWith("zh");
-      const titles = d.pages.filter((p) => p.status === "done")
-        .map((p) => (isZh ? p.title : (p.title_en || p.title)))
-        .slice(0, 3);
+      const titles = [...new Set(d.pages.filter((p) => p.status === "done")
+        .map((p) => (isZh ? p.title : (p.title_en || p.title))))].slice(0, 3);
       setSamples(titles.length
         ? titles.map((title) => t("ask.sampleAbout", { title }))
         : [t("ask.sample1"), t("ask.sample2"), t("ask.sample3")]);
@@ -162,9 +161,9 @@ export function AskView({ repos }: { repos: Repo[] }) {
             <Sparkles className="size-8 opacity-60" />
             <p className="text-sm">{t("ask.empty")}</p>
             <div className="flex flex-wrap justify-center gap-2">
-              {(samples.length ? samples : [t("ask.sample1"), t("ask.sample2"), t("ask.sample3")]).map((q) => (
+              {(samples.length ? samples : [t("ask.sample1"), t("ask.sample2"), t("ask.sample3")]).map((q, i) => (
                 <button
-                  key={q}
+                  key={`${i}-${q}`}
                   type="button"
                   className="cursor-pointer rounded-full border px-3 py-1 text-xs hover:bg-accent"
                   onClick={() => void ask(q)}

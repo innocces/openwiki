@@ -28,12 +28,12 @@
     "npm:@tauri-apps/plugin-process@^2.4.0": "2.4.0",
     "npm:@tauri-apps/plugin-updater@^2.14.1": "2.14.1",
     "npm:@types/node@^26.6.12": "26.6.12",
-    "npm:@vitejs/plugin-react@^6.3.1": "6.3.1_vite@8.4.5_@types+node@26.6.12",
+    "npm:@vitejs/plugin-react@^6.4.0": "6.4.0_vite@8.4.5",
     "npm:class-variance-authority@~0.7.1": "0.7.1",
     "npm:clsx@^2.1.1": "2.1.1",
     "npm:i18next@^27.2.16": "27.2.16",
     "npm:lucide-react@^1.94.0": "1.94.0_react@19.3.1",
-    "npm:marked@^18.4.2": "18.4.2",
+    "npm:marked@^18.4.4": "18.4.4",
     "npm:mermaid@13": "13.0.0",
     "npm:pg@^8.23.1": "8.23.1",
     "npm:react-dom@^19.3.1": "19.3.1_react@19.3.1",
@@ -2126,8 +2126,8 @@
     "@ungap/structured-clone@1.4.0": {
       "integrity": "sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ=="
     },
-    "@vitejs/plugin-react@6.3.1_vite@8.4.5_@types+node@26.6.12": {
-      "integrity": "sha512-kYc/mQZ8hnpFXNJXdrbm6kUbLya+V+Q5o3V2j06tR+4lVSyY9Pgx0eBw+eYTVseNUiMY2hr/3PM/EHVOYNKuHw==",
+    "@vitejs/plugin-react@6.4.0_vite@8.4.5": {
+      "integrity": "sha512-U2On1kEbvl6L9okr8m5FMTwYmw/FWRStnoiDDJ0LrQFX7MlwliwaauD8xlBwCRGc+GcqqNdymcKd0fdDpAnbfw==",
       "dependencies": [
         "@rolldown/pluginutils",
         "vite@8.4.5_@types+node@26.6.12"
@@ -2793,8 +2793,8 @@
         "@jridgewell/sourcemap-codec"
       ]
     },
-    "marked@18.4.2": {
-      "integrity": "sha512-EHujIgGWudiac7qfNcbxZNaxyQej0dGsZhcxGzbnO4HeqaAntrvOnVE5RGrDRMMLjnmooblSINei/xD05Ma0wQ==",
+    "marked@18.4.4": {
+      "integrity": "sha512-ckL5Z3LCJOwBqkBvc8CyXeLTQEuudO3UPs7aqAt//ffRQX8vsX/T5aIHmyl4ppMXUwQbZCRzGCQVtlYRgPbGkA==",
       "bin": true
     },
     "math-intrinsics@1.1.0": {
@@ -3703,11 +3703,11 @@
           "npm:@tanstack/react-router@^1.171.0",
           "npm:@tanstack/react-start@^1.170.1",
           "npm:@tanstack/router-plugin@^1.170.1",
-          "npm:@vitejs/plugin-react@^6.3.1",
+          "npm:@vitejs/plugin-react@^6.4.0",
           "npm:class-variance-authority@~0.7.1",
           "npm:clsx@^2.1.1",
           "npm:lucide-react@^1.94.0",
-          "npm:marked@^18.4.2",
+          "npm:marked@^18.4.4",
           "npm:react-dom@^19.3.1",
           "npm:react@^19.3.1",
           "npm:tailwind-merge@^3.7.3",
@@ -3746,7 +3746,7 @@
           "npm:clsx@^2.1.1",
           "npm:i18next@^27.2.16",
           "npm:lucide-react@^1.94.0",
-          "npm:marked@^18.4.2",
+          "npm:marked@^18.4.4",
           "npm:mermaid@13",
           "npm:react-dom@^19.3.1",
           "npm:react-i18next@^18.0.4",

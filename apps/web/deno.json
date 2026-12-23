@@ -19,7 +19,7 @@
   "imports": {
     "react": "npm:react@^19.3.1",
     "react-dom/client": "npm:react-dom@^19.3.1/client",
-    "marked": "npm:marked@^18.4.2",
+    "marked": "npm:marked@^18.4.4",
     "mermaid": "npm:mermaid@^13.0.0",
     "shiki": "npm:shiki@^4.6.1",
     "lucide-react": "npm:lucide-react@^1.94.0",
