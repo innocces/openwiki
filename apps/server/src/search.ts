@@ -7,12 +7,16 @@ export interface SearchHit {
   path: string;
   content: string;
   score: number;
+  repoId?: number;
+  repoName?: string;
 }
 
-/** 全能机器人：跨所有已就绪知识库检索并合并 */
+/** 全能机器人：跨所有已就绪知识库检索并合并，结果标注所属知识库 */
 export async function searchAll(query: string, limit = 20): Promise<SearchHit[]> {
-  const repos = db().prepare("SELECT id FROM repo WHERE status='ready'").all() as { id: number }[];
-  const groups = await Promise.all(repos.map((r) => searchRepo(r.id, query, limit)));
+  const repos = db().prepare("SELECT id, name FROM repo WHERE status='ready'").all() as { id: number; name: string }[];
+  const groups = await Promise.all(repos.map(async (r) =>
+    (await searchRepo(r.id, query, limit)).map((h) => ({ ...h, repoId: r.id, repoName: r.name }))
+  ));
   return groups.flat().sort((a, b) => b.score - a.score).slice(0, limit);
 }
 

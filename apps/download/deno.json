@@ -1,6 +1,6 @@
 {
   "name": "@openwiki/download",
-  "version": "0.1.45",
+  "version": "0.1.46",
   "tasks": {
     "dev": "deno run -A npm:vite@^8.4.2 dev --port 5174 --strictPort",
     "build": "deno run -A npm:vite@^8.4.2 build"
@@ -22,7 +22,7 @@
     "vite": "npm:vite@^8.4.5",
     "@tailwindcss/vite": "npm:@tailwindcss/vite@^4.3.5",
     "tailwindcss": "npm:tailwindcss@^4.3.5",
-    "lucide-react": "npm:lucide-react@^1.94.0",
+    "lucide-react": "npm:lucide-react@^1.96.0",
     "marked": "npm:marked@^18.4.4",
     "clsx": "npm:clsx@^2.1.1",
     "tailwind-merge": "npm:tailwind-merge@^3.7.3",

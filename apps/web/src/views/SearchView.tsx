@@ -10,7 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "../components/ui/select.tsx";
 
-interface Hit { path: string; content: string; score: number }
+interface Hit { path: string; content: string; score: number; repoId?: number; repoName?: string }
 
 /** 把查询词在文本中高亮显示（大小写不敏感，多词）。 */
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -105,8 +105,9 @@ export function SearchView({ repos }: { repos: Repo[] }) {
           {hits.map((h, i) => (
             <div key={i} className="rounded-xl border bg-card transition-colors hover:border-ring/50">
               <div className="flex items-center gap-2 border-b px-4 py-2">
-                <code className="font-mono text-xs text-primary"><Highlight text={h.path} query={q} /></code>
-                <Badge variant="outline" className="ml-auto font-mono">{h.score.toFixed(2)}</Badge>
+                {h.repoName && <Badge variant="secondary" className="shrink-0 text-[10px]">{h.repoName}</Badge>}
+                <code className="truncate font-mono text-xs text-primary"><Highlight text={h.path} query={q} /></code>
+                <Badge variant="outline" className="ml-auto shrink-0 font-mono">{h.score.toFixed(2)}</Badge>
               </div>
               <pre className="overflow-x-auto px-4 py-3 font-mono text-xs leading-relaxed text-muted-foreground whitespace-pre-wrap">
                 <Highlight text={h.content.slice(0, 400)} query={q} />

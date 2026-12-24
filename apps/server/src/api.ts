@@ -79,7 +79,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", version: "0.1.45",
+        app: "openwiki-server", version: "0.1.46",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -456,7 +456,10 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
       const q = url.searchParams.get("q") ?? "";
       if (!q.trim()) return json({ hits: [] });
       const hits = await searchAll(q, 20);
-      return json({ hits: hits.map((h) => ({ path: h.path, content: h.content.slice(0, 800), score: h.score })) });
+      return json({ hits: hits.map((h) => ({
+        path: h.path, content: h.content.slice(0, 800), score: h.score,
+        repoId: h.repoId, repoName: h.repoName,
+      })) });
     }
     if (path === "/api/qa/stream" && method === "POST") {
       const { repoId, question, model, lang, hardRules, deep } = await req.json() as {
