@@ -304,7 +304,7 @@ export function App() {
       {/* 主区 */}
       <main className="h-screen flex-1 overflow-y-auto">
         {view.kind === "wiki" && <WikiView repoId={view.repoId} repos={repos} eventLog={eventLog} />}
-        {view.kind === "search" && <SearchView repos={repos} />}
+        {view.kind === "search" && <SearchView repos={repos} onOpenRepo={(repoId) => setView({ kind: "wiki", repoId })} />}
         {view.kind === "ask" && <AskView repos={repos} />}
         {view.kind === "models" && <ModelsView />}
         {view.kind === "dashboard" && (

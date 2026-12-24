@@ -372,6 +372,7 @@ const zhCN = {
     search: "搜索",
     searching: "搜索中…",
     noResults: "无结果，换个关键词试试。",
+    openRepo: "打开该知识库",
   },
   setup: {
     title: "环境检测",
@@ -779,6 +780,7 @@ const en = {
     search: "Search",
     searching: "Searching…",
     noResults: "No results. Try different keywords.",
+    openRepo: "Open this knowledge base",
   },
   setup: {
     title: "Environment",

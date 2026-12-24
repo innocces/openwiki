@@ -45,10 +45,10 @@ export async function searchRepo(repoId: number, query: string, limit = 20): Pro
     score: cosine(qvec, new Float32Array(new Uint8Array(r.vec).buffer)),
   })).sort((a, b) => b.score - a.score).slice(0, limit);
 
-  return rrfMerge(ftsHits, semantic);
+  return rrfMerge(ftsHits, semantic, limit);
 }
 
-function rrfMerge(a: SearchHit[], b: SearchHit[], k = 60): SearchHit[] {
+function rrfMerge(a: SearchHit[], b: SearchHit[], limit = 20, k = 60): SearchHit[] {
   const byId = new Map<number, SearchHit>();
   const rankOf = (arr: SearchHit[]) =>
     new Map(arr.map((h, i) => [h.chunkId, 1 / (k + i + 1)]));
@@ -60,7 +60,7 @@ function rrfMerge(a: SearchHit[], b: SearchHit[], k = 60): SearchHit[] {
   for (const [id, h] of byId) {
     h.score = (ra.get(id) ?? 0) + (rb.get(id) ?? 0);
   }
-  return [...byId.values()].sort((x, y) => y.score - x.score).slice(0, 20);
+  return [...byId.values()].sort((x, y) => y.score - x.score).slice(0, limit);
 }
 
 function cosine(a: number[] | Float32Array, b: Float32Array): number {

@@ -54,7 +54,9 @@ export async function handleBotMessage(msg: BotMessage): Promise<void> {
 
   await msg.status("正在检索知识库并分析问题…").catch(() => {});
   const hits = globalScope ? await searchAll(msg.text, 12) : await searchRepo(effectiveRepo, msg.text, 12);
-  const ctx = hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n");
+  const ctx = hits.map((h) =>
+    `[${globalScope && h.repoName ? `${h.repoName}/` : ""}${h.path}]\n${h.content}`
+  ).join("\n---\n");
   const gitContext = effectiveRepo ? formatGitContext(effectiveRepo, hits.map((h) => h.path)) : "";
   const analysis = await analyzeQuestion({
     model,

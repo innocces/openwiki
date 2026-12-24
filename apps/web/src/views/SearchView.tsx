@@ -29,7 +29,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-export function SearchView({ repos }: { repos: Repo[] }) {
+export function SearchView({ repos, onOpenRepo }: { repos: Repo[]; onOpenRepo?: (repoId: number) => void }) {
   const { t } = useTranslation();
   const [repoId, setRepoId] = useState<number>(repos[0]?.id ?? -1);
   const [q, setQ] = useState("");
@@ -105,7 +105,18 @@ export function SearchView({ repos }: { repos: Repo[] }) {
           {hits.map((h, i) => (
             <div key={i} className="rounded-xl border bg-card transition-colors hover:border-ring/50">
               <div className="flex items-center gap-2 border-b px-4 py-2">
-                {h.repoName && <Badge variant="secondary" className="shrink-0 text-[10px]">{h.repoName}</Badge>}
+                {h.repoName && h.repoId !== undefined && (
+                  <button
+                    type="button"
+                    title={t("search.openRepo")}
+                    onClick={() => onOpenRepo?.(h.repoId!)}
+                    className="shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Badge variant="secondary" className="cursor-pointer text-[10px] transition-colors hover:bg-primary/20">
+                      {h.repoName}
+                    </Badge>
+                  </button>
+                )}
                 <code className="truncate font-mono text-xs text-primary"><Highlight text={h.path} query={q} /></code>
                 <Badge variant="outline" className="ml-auto shrink-0 font-mono">{h.score.toFixed(2)}</Badge>
               </div>
