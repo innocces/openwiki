@@ -30,7 +30,7 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 - **Token 统计**：任务面板实时展示本次生成的输入 / 输出 / 合计 token 与 LLM 调用次数
 - **知识库管理**：独立页面锁定 / 解锁 / 删除知识库（锁定后禁止删除与重新生成），侧栏单项支持快捷删除
 - **模型巡检**：每 6 小时拉取 OpenCode 免费模型清单，评分推荐（依据透明展示），模型失效自动切换或交由用户选择
-- **本地检索**：SQLite FTS5 全文索引离线可用；可选配置 embedding key 启用语义混合检索
+- **本地检索**：SQLite FTS5 全文索引离线可用；可选配置 embedding key 启用语义混合检索；支持「全部知识库」跨库检索与问答，结果标注所属知识库并可跳转
 - **MCP server**：把已生成的知识库接入 Claude Code / opencode 等客户端；内置受限文件工具（列目录 / 读源码 / 搜索文件），无需额外 filesystem server —— 指南见 [docs/mcp.md](docs/mcp.md)
 - **Bot 协作**：钉钉 / 飞书多机器人（全能 / 绑定知识库）基于项目知识库问答（含代码引用与 Git 提交推断），通过 Cloudflare Worker 出站轮询中转，无需公网入站；回答先发状态再编辑/流式；secret 采用 AES-256-GCM 加密且 API 只返回掩码；发现问题后仅在你确认时创建 GitHub/GitLab PR/MR（描述含分析/原因/方案/范围/回归建议）；支持全局硬规则 —— 指南见 [docs/bots.md](docs/bots.md)
 - **自动增量**：每 5 分钟检测仓库提交/内容指纹变化，自动升级 wiki；切回旧提交或分叉时会暂停，避免旧分支污染；知识库侧栏「Git」页签高亮触发增量的提交
@@ -45,7 +45,7 @@ OpenWiki 在本地为你的代码仓库生成 DeepWiki 风格的技术文档：�
 | | |
 |---|---|
 | ![Wiki 阅读器](docs/screenshots/wiki-reader.png) | ![知识库问答](docs/screenshots/ask.png) |
-| *Wiki 阅读器：目录树 · Mermaid 图 · 双语正文 · 页内查找 · HTML 导出* | *知识库问答：选库提问 · 引用来源 · 历史持久化* |
+| *Wiki 阅读器：目录树 · Mermaid 图 · 双语正文 · 页内查找 · HTML 导出* | *知识库问答：单库 / 全部知识库 · 引用来源 · 历史持久化* |
 | ![知识图谱](docs/screenshots/graph.png) | ![演示模式](docs/screenshots/slides.png) |
 | *放射状知识图谱：可缩放 / 拖拽 / 点击跳转* | *演示模式：由 Wiki 自动生成幻灯片，方向键翻页* |
 | ![快捷键](docs/screenshots/shortcuts.png) | |

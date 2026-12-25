@@ -25,7 +25,7 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 - **Token stats**: the job panel shows input / output / total tokens and LLM call count in real time
 - **Knowledge base management**: lock / unlock / delete in a dedicated page (locked bases cannot be deleted or regenerated), plus quick delete per sidebar item
 - **Model inspection**: OpenCode free-model list refreshed every 6h with transparent scoring; expired models auto-switch (opt-in) or hand-pick
-- **Local search**: SQLite FTS5 full-text index works offline; optional embedding key for hybrid semantic search
+- **Local search**: SQLite FTS5 full-text index works offline; optional embedding key for hybrid semantic search; cross-repo search & Q&A with wiki labels and jump-to-wiki links
 - **MCP server**: expose generated knowledge bases to Claude Code / opencode / other MCP clients; built-in sandboxed file tools (list / read / search source files), no extra filesystem server — see [docs/mcp.en.md](docs/mcp.en.md)
 - **Bot workspace**: multiple DingTalk/Feishu bots (global or wiki-bound) answer questions from project wikis (code refs + git commit inference) via an outbound-polling Cloudflare Worker relay — no public inbound needed. Status-first streamed replies, AES-256-GCM encrypted secrets with masked API, hard rules, and PR/MRs created only after your confirmation with structured descriptions — see [docs/bots.md](docs/bots.md)
 - **Auto-increment**: repo commit/content fingerprints are checked every 5 minutes to upgrade wikis automatically; regressing to an older commit or a divergence pauses sync to avoid pollution. The wiki "Git" tab highlights the commit that triggered the sync
@@ -40,7 +40,7 @@ DeepWiki-style · Deno desktop app · AI via [OpenCode](https://opencode.ai) fre
 | | |
 |---|---|
 | ![Wiki reader](docs/screenshots/wiki-reader.png) | ![Ask](docs/screenshots/ask.png) |
-| *Wiki reader: TOC · Mermaid · bilingual · find · HTML export* | *Ask: grounded answers with sources and persisted history* |
+| *Wiki reader: TOC · Mermaid · bilingual · find · HTML export* | *Ask: single or all knowledge bases, sources and persisted history* |
 | ![Knowledge graph](docs/screenshots/graph.png) | ![Slides](docs/screenshots/slides.png) |
 | *Radial graph: zoom / pan / click to open a page* | *Slides: auto-generated from wiki, arrow keys to navigate* |
 | ![Shortcuts](docs/screenshots/shortcuts.png) | |
