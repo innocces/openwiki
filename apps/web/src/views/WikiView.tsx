@@ -54,6 +54,7 @@ export function WikiView({ repoId, repos, eventLog }: {
   const [findOpen, setFindOpen] = useState(false);
   const [findText, setFindText] = useState("");
   const initialPagePicked = useRef(false);
+  const detailSeq = useRef(0);
   const [retryJob, setRetryJob] = useState<Job | null>(null);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [recommended, setRecommended] = useState<string | null>(null);
@@ -67,10 +68,14 @@ export function WikiView({ repoId, repos, eventLog }: {
 
   const loadDetail = async () => {
     if (repoId < 0) return;
-    const d = await api<RepoDetail>(`/api/repos/${repoId}`);
+    const seq = ++detailSeq.current;
+    const id = repoId;
+    const d = await api<RepoDetail>(`/api/repos/${id}`);
+    if (seq !== detailSeq.current) return; // 已切换到其它知识库，丢弃过期响应
     setDetail(d);
     if (d.jobs.length) {
       const j = await api<{ steps: Step[] }>(`/api/jobs/${d.jobs[0].id}`);
+      if (seq !== detailSeq.current) return;
       setSteps(j.steps);
       const jobActive = ["running", "queued", "waiting_quota"].includes(d.jobs[0].status);
       // 只在首次加载时选中第一页；轮询不再改动 activePage，避免意外跳回默认页面
@@ -120,6 +125,8 @@ export function WikiView({ repoId, repos, eventLog }: {
   };
 
   useEffect(() => {
+    detailSeq.current++;
+    setDetail(null);
     setActivePage(null);
     initialPagePicked.current = false;
     setSteps([]);

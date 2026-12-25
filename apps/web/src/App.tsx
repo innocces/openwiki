@@ -145,7 +145,11 @@ export function App() {
 
   // 删除后关闭正在查看的库；刷新时不自动选中其它库，否则右侧会“跳到”另一篇 wiki
   const closeDeletedRepo = useCallback((repoId: number) => {
-    setView((v) => (v.kind === "wiki" && v.repoId === repoId ? { kind: "wiki", repoId: -1 } : v));
+    setView((v) => {
+      if (v.kind === "wiki" && v.repoId === repoId) return { kind: "wiki", repoId: -1 };
+      if (v.kind === "repoSettings" && v.repoId === repoId) return { kind: "repos" };
+      return v;
+    });
     void refreshRepos(false);
   }, [refreshRepos]);
 

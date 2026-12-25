@@ -30,7 +30,29 @@ function defaultDataDir(): string {
   return join(home, ".local", "share", "openwiki");
 }
 
+/** macOS 从 Finder 启动桌面应用时 launchd PATH 常为空，补齐 CLI 常见安装目录。 */
+export function augmentPath(): string {
+  const home = Deno.env.get("HOME") ?? "";
+  const candidates = [
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    home && `${home}/.local/bin`,
+    home && `${home}/.opencode/bin`,
+    home && `${home}/.deno/bin`,
+    home && `${home}/.bun/bin`,
+    home && `${home}/.volta/bin`,
+  ].filter(Boolean) as string[];
+  const existing = candidates.filter((p) => {
+    try { return Deno.statSync(p).isDirectory; } catch { return false; }
+  });
+  const current = (Deno.env.get("PATH") ?? "").split(":").filter(Boolean);
+  const path = [...new Set([...existing, ...current])].join(":");
+  Deno.env.set("PATH", path);
+  return path;
+}
+
 export async function loadConfig(): Promise<Config> {
+  augmentPath();
   const dataDir = defaultDataDir();
   await ensureDir(dataDir);
   return {

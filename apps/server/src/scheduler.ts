@@ -27,6 +27,7 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let syncTimer: ReturnType<typeof setInterval> | null = null;
 
 export function start() {
+  if (pollTimer || syncTimer) return; // 幂等：防止重复注册定时器
   recover();
   // 测试钩子：无网环境固定推荐模型
   const testRec = Deno.env.get("OPENWIKI_TEST_RECOMMENDED_MODEL");
@@ -42,6 +43,8 @@ export function start() {
 export function stop() {
   if (pollTimer) clearInterval(pollTimer);
   if (syncTimer) clearInterval(syncTimer);
+  pollTimer = null;
+  syncTimer = null;
   for (const t of quotaTimers.values()) clearTimeout(t);
   quotaTimers = new Map();
 }

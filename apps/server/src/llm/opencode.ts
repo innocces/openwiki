@@ -49,7 +49,8 @@ async function probeInfo(base: string): Promise<boolean> {
     const r = await fetch(`${base}/api/info`, {
       signal: AbortSignal.timeout(4000),
     });
-    return r.ok;
+    // 401/403 说明服务已存活（免费模型无需登录），仅拒绝未鉴权请求
+    return r.ok || r.status === 401 || r.status === 403;
   } catch {
     return false;
   }

@@ -145,17 +145,23 @@ export async function ingestRemote(
 ): Promise<IngestResult> {
   const cloneDir = join(cfg().dataDir, "repos", String(repoId), "repo");
   await ensureDir(cloneDir);
-  // 浅克隆即可生成 wiki；git 是 setup 必检项
-  const cmd = new Deno.Command("git", {
-    args: ["clone", "--depth", "1", url, cloneDir],
-    stdout: "piped",
-    stderr: "piped",
-  });
-  const out = await cmd.output();
-  if (!out.success) {
-    throw new Error(
-      `git clone 失败：${new TextDecoder().decode(out.stderr).slice(0, 500)}（私有仓库请先 clone 到本地再引入）`,
-    );
+  let hasGit = false;
+  try { hasGit = (await Deno.stat(join(cloneDir, ".git"))).isDirectory; } catch { /* 尚未克隆 */ }
+  const runGit = async (args: string[], label: string) => {
+    const out = await new Deno.Command("git", { args, stdout: "piped", stderr: "piped" }).output();
+    if (!out.success) {
+      throw new Error(`${label} 失败：${new TextDecoder().decode(out.stderr).slice(0, 500)}（私有仓库请先 clone 到本地再引入）`);
+    }
+  };
+  if (hasGit) {
+    // 已克隆过：更新到远端最新提交，避免重复 clone 因目录非空而失败
+    onProgress?.("拉取远端最新提交…");
+    await runGit(["-C", cloneDir, "fetch", "--depth", "1", "origin"], "git fetch");
+    await runGit(["-C", cloneDir, "reset", "--hard", "FETCH_HEAD"], "git reset");
+    await runGit(["-C", cloneDir, "clean", "-fd"], "git clean");
+  } else {
+    // 浅克隆即可生成 wiki；git 是 setup 必检项
+    await runGit(["clone", "--depth", "1", url, cloneDir], "git clone");
   }
   return ingestLocal(repoId, cloneDir, onProgress);
 }

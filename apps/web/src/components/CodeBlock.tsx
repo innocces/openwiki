@@ -29,7 +29,7 @@ async function highlight(highlighter: Highlighter, code: string, lang: string, t
       await highlighter.loadLanguage(lang as never);
       highlightedLangs.add(lang);
     } catch {
-      return code; // 未知语言：原样展示
+      return plainPre(code); // 未知语言：转义后纯文本展示，避免 HTML 注入
     }
   }
   return highlighter.codeToHtml(code, {
