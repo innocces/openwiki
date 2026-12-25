@@ -41,7 +41,7 @@ async function pollOnce(): Promise<void> {
           const parsed = await parseFeishu(ev.body, new Headers(ev.headers ?? {}), cfg, ev.bot);
           msg = parsed.message ?? null;
         }
-        if (msg) void handleBotMessage(msg);
+        if (msg) void handleBotMessage(msg).catch((e) => console.error("[relay] bot 处理失败", (e as Error).stack));
       } catch (e) {
         console.error("[relay] 解析事件失败", (e as Error).message);
       }

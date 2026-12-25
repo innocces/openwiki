@@ -12,6 +12,7 @@ import { components, disclaimers, privacyNotices, noticesText, loadThirdPartyNot
 import { handleMcpPost } from "./mcp.ts";
 import { tick, start as schedulerStart, syncRepos } from "./scheduler.ts";
 import { getSetting, setSetting } from "./db.ts";
+import { MASK, seal } from "./crypto.ts";
 import { pickLang } from "./i18n.ts";
 import {
   getBotConfig, getBotConfigPublic, getGitHostConfig, getGitHostConfigPublic,
@@ -25,12 +26,43 @@ import { register as registerRelay } from "./bots/relay.ts";
 import { commitsForFiles, repoSignature } from "./git/context.ts";
 import { detectAgentTools, probeAgentTool } from "./agent/tools.ts";
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "tauri.localhost"]);
+
+/** 仅允许本地/桌面 webview 跨源访问，阻止任意网页读取本机 API（含 DB 导出）。 */
+function isAllowedOrigin(origin: string | null): boolean {
+  if (!origin) return true;
+  try {
+    const u = new URL(origin);
+    return LOOPBACK_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** 仅绑定本机时拒绝 DNS rebinding（Host 指向外部域名）。 */
+function isAllowedHost(req: Request): boolean {
+  const bind = Deno.env.get("OPENWIKI_HOST") ?? "127.0.0.1";
+  if (bind !== "127.0.0.1" && bind !== "localhost" && bind !== "::1") return true;
+  const host = (req.headers.get("host") ?? "").toLowerCase();
+  const hostname = host.startsWith("[") ? host.slice(1, host.indexOf("]")) : host.split(":")[0];
+  return !hostname || LOOPBACK_HOSTS.has(hostname);
+}
+
 export async function handle(req: Request): Promise<Response> {
+  const origin = req.headers.get("origin");
+  if (!isAllowedHost(req) || !isAllowedOrigin(origin)) {
+    return json({ error: "forbidden origin" }, 403);
+  }
+  const res = await handleInner(req);
+  return withCors(res, origin);
+}
+
+async function handleInner(req: Request): Promise<Response> {
   // CORS：桌面 webview（tauri://localhost）跨源访问 sidecar 必需
   if (req.method === "OPTIONS") {
     return new Response(null, {
       status: 204,
-      headers: corsHeaders(),
+      headers: corsHeaders(req.headers.get("origin")),
     });
   }
 
@@ -62,7 +94,7 @@ export async function handle(req: Request): Promise<Response> {
           "content-type": "text/event-stream",
           "cache-control": "no-cache",
           connection: "keep-alive",
-          ...corsHeaders(),
+          ...corsHeaders(req.headers.get("origin")),
         },
       });
     }
@@ -79,7 +111,7 @@ export async function handle(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", "version": "0.1.47",
+        app: "openwiki-server", "version": "0.1.48",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -291,12 +323,20 @@ export async function handle(req: Request): Promise<Response> {
       const out = join(dir, filename);
       // VACUUM INTO 不接受已存在的目标文件
       try { await Deno.remove(out); } catch { /* 首次导出 */ }
-      // VACUUM INTO 生成一致、无 WAL 依赖的独立副本
+      // VACUUM INTO 生成一致、无 WAL 依赖的独立副本；
+      // 某些 deno run 环境限制 VACUUM INTO 目标必须在 cwd 下，此时回退到 checkpoint + 文件复制
       const src = new DatabaseSync(db().filePath, { readOnly: true });
       try {
-        src.exec(`VACUUM INTO '${out.replace(/'/g, "''")}'`);
+        try {
+          src.exec(`VACUUM INTO '${out.replace(/'/g, "''")}'`);
+        } catch {
+          src.close();
+          db().exec("PRAGMA wal_checkpoint(TRUNCATE)");
+          try { await Deno.remove(out); } catch { /* 尚无目标文件 */ }
+          await Deno.copyFile(db().filePath, out);
+        }
       } finally {
-        src.close();
+        try { src.close(); } catch { /* 已在回退分支关闭 */ }
       }
       const bytes = (await Deno.stat(out)).size;
       if (url.searchParams.get("raw") === "1") {
@@ -462,10 +502,12 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
       })) });
     }
     if (path === "/api/qa/stream" && method === "POST") {
-      const { repoId, question, model, lang, hardRules, deep } = await req.json() as {
+      const { repoId, question, model, lang, deep } = await req.json() as {
         repoId: number; question: string; model?: string; lang?: "zh" | "en"; hardRules?: string[]; deep?: boolean;
       };
       if (!repoId || !question?.trim()) return json({ error: "repoId 与 question 必填" }, 400);
+      const repo = db().prepare("SELECT name FROM repo WHERE id=?").get(repoId) as { name: string } | undefined;
+      if (!repo) return json({ error: "repo not found" }, 404);
       const enc = new TextEncoder();
       const send = (e: unknown) => enc.encode(JSON.stringify(e) + "\n");
       const stream = new ReadableStream<Uint8Array>({
@@ -480,7 +522,7 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
             controller.enqueue(send({ type: "stage", key: "thinking", text: "模型分析中…" }));
             const m = model || repoModel(repoId) || getSetting("recommended_model") || "";
             if (!m) throw new Error("无可用模型");
-            const answer = await answerQuestion(m, `repo#${repoId}`, question,
+            const answer = await answerQuestion(m, repo.name, question,
               hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n"),
               lang === "en" ? "en" : "zh",
               (e) => {
@@ -548,8 +590,27 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
         return json({ ok: true, pages: steps.length });
       }
       if (path.endsWith("/cancel") && method === "POST") {
+        const j = db().prepare("SELECT repo_id, status FROM job WHERE id=?").get(jobId) as
+          | { repo_id: number; status: string }
+          | undefined;
         db().prepare("UPDATE job_step SET status='cancelled' WHERE job_id=? AND status IN ('pending','running','waiting_quota')").run(jobId);
         touch("job", jobId, { status: "cancelled" });
+        if (j && j.status !== "done" && j.status !== "cancelled") {
+          const busy = db().prepare(
+            "SELECT id FROM job WHERE repo_id=? AND id!=? AND status IN ('queued','running','waiting_quota') LIMIT 1",
+          ).get(j.repo_id, jobId);
+          if (!busy) {
+            // 用户主动取消：确认当前基线，避免自动增量反复重排；同时解除 generating 状态
+            db().prepare(`
+              UPDATE repo SET status='ready',
+                content_sig=COALESCE(pending_sig, content_sig),
+                git_head=COALESCE(pending_head, git_head),
+                pending_sig=NULL, pending_head=NULL, git_sync_state='ok'
+              WHERE id=?
+            `).run(j.repo_id);
+            publish({ type: "repo:update", repoId: j.repo_id, status: "ready" });
+          }
+        }
         publish({ type: "job:update", jobId, status: "cancelled", progress: {} });
         return json({ ok: true });
       }
@@ -631,14 +692,14 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
         if (!cfg.dingtalk.enabled) return json({ error: "钉钉未启用" }, 404);
         const msg = await parseDingTalk(raw, url, cfg);
         if (!msg) return json({ error: "invalid signature" }, 401);
-        void handleBotMessage(msg);
+        void handleBotMessage(msg).catch((e) => console.error("[bot] dingtalk 处理失败", (e as Error).stack));
         return json({ ok: true });
       }
       if (!cfg.feishu.enabled) return json({ error: "飞书未启用" }, 404);
       const parsed = await parseFeishu(raw, req.headers, cfg);
       if (parsed.challenge) return json({ challenge: parsed.challenge });
       if (!parsed.message) return json({ ok: true });
-      void handleBotMessage(parsed.message);
+      void handleBotMessage(parsed.message).catch((e) => console.error("[bot] feishu 处理失败", (e as Error).stack));
       return json({ ok: true });
     }
 
@@ -646,8 +707,8 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
     if (path === "/api/settings/embedding" && method === "POST") {
       const { baseUrl, apiKey, model } = await req.json() as Record<string, string>;
       if (!baseUrl || !apiKey || !model) return json({ error: "baseUrl/apiKey/model 必填" }, 400);
-      setSetting("embedding", JSON.stringify({ baseUrl, apiKey, model }));
-      return json({ ok: true });
+      setSetting("embedding", JSON.stringify({ baseUrl, apiKey: MASK, apiKeyEnc: await seal(apiKey), model }));
+      return json({ ok: true, apiKey: MASK });
     }
     if (path === "/api/settings/embedding" && method === "DELETE") {
       db().prepare("DELETE FROM setting WHERE key='embedding'").run();
@@ -674,16 +735,17 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
   }
 }
 
-function corsHeaders(): Record<string, string> {
+function corsHeaders(origin: string | null = null): Record<string, string> {
   return {
-    "Access-Control-Allow-Origin": "*",
+    ...(origin && isAllowedOrigin(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Vary": "Origin",
     "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "content-type,authorization,accept-language,x-openwiki-lang",
   };
 }
 
-function withCors(res: Response): Response {
-  for (const [k, v] of Object.entries(corsHeaders())) res.headers.set(k, v);
+function withCors(res: Response, origin: string | null = null): Response {
+  for (const [k, v] of Object.entries(corsHeaders(origin))) res.headers.set(k, v);
   return res;
 }
 

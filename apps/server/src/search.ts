@@ -26,7 +26,7 @@ export async function searchRepo(repoId: number, query: string, limit = 20): Pro
     return { chunkId: row.id, path: row.path, content: row.content, score: -row.rank };
   });
 
-  const emb = getEmbeddingConfig();
+  const emb = await getEmbeddingConfig();
   if (!emb) return ftsHits;
 
   const qvec = await embedQuery(emb, query);

@@ -1,6 +1,6 @@
 {
   "name": "@openwiki/download",
-  "version": "0.1.47",
+  "version": "0.1.48",
   "tasks": {
     "dev": "deno run -A npm:vite@^8.4.2 dev --port 5174 --strictPort",
     "build": "deno run -A npm:vite@^8.4.2 build"
@@ -14,12 +14,12 @@
   "imports": {
     "react": "npm:react@^19.3.1",
     "react-dom/client": "npm:react-dom@^19.3.1/client",
-    "@tanstack/react-router": "npm:@tanstack/react-router@^1.171.0",
-    "@tanstack/react-start": "npm:@tanstack/react-start@^1.170.1",
-    "@tanstack/react-start/plugin/vite": "npm:@tanstack/react-start@^1.170.1/plugin/vite",
-    "@tanstack/router-plugin/vite": "npm:@tanstack/router-plugin@^1.170.1/vite",
+    "@tanstack/react-router": "npm:@tanstack/react-router@^1.172.1",
+    "@tanstack/react-start": "npm:@tanstack/react-start@^1.170.3",
+    "@tanstack/react-start/plugin/vite": "npm:@tanstack/react-start@^1.170.3/plugin/vite",
+    "@tanstack/router-plugin/vite": "npm:@tanstack/router-plugin@^1.170.3/vite",
     "@vitejs/plugin-react": "npm:@vitejs/plugin-react@^6.4.0",
-    "vite": "npm:vite@^8.4.5",
+    "vite": "npm:vite@^8.4.6",
     "@tailwindcss/vite": "npm:@tailwindcss/vite@^4.3.5",
     "tailwindcss": "npm:tailwindcss@^4.3.5",
     "lucide-react": "npm:lucide-react@^1.96.0",

@@ -1,6 +1,7 @@
 // 本地索引：切块 → FTS5 全文（默认无 LLM）；可选语义扩展（用户提供 embedding key）。
 import { join } from "@std/path";
 import { clearChunks, insertChunk, getSetting, db } from "../db.ts";
+import { unseal } from "../crypto.ts";
 
 const CHUNK_SIZE = 1600;
 const CHUNK_OVERLAP = 200;
@@ -63,18 +64,19 @@ export interface EmbeddingConfig {
   model: string;
 }
 
-export function getEmbeddingConfig(): EmbeddingConfig | null {
+export async function getEmbeddingConfig(): Promise<EmbeddingConfig | null> {
   const raw = getSetting("embedding");
   if (!raw) return null;
   try {
     const j = JSON.parse(raw);
-    if (j.baseUrl && j.apiKey && j.model) return j;
+    const apiKey = j.apiKeyEnc ? await unseal(j.apiKeyEnc) : j.apiKey;
+    if (j.baseUrl && apiKey && j.model) return { baseUrl: j.baseUrl, apiKey, model: j.model };
   } catch { /* ignore */ }
   return null;
 }
 
 async function maybeEmbedRepo(repoId: number) {
-  const emb = getEmbeddingConfig();
+  const emb = await getEmbeddingConfig();
   if (!emb) return;
   const rows = db().prepare(
     "SELECT id, content FROM chunk WHERE repo_id=? AND id NOT IN (SELECT chunk_id FROM chunk_embedding)",

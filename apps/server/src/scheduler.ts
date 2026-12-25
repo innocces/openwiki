@@ -133,10 +133,11 @@ export async function syncRepos(): Promise<void> {
       commitsForFiles(r.id, [])[0];
     const res = d.prepare("INSERT INTO job(repo_id,kind,model,enhance) VALUES(?,?,?,1)").run(r.id, "wiki", model);
     const jobId = Number(res.lastInsertRowid);
+    // 只在任务真正完成后提升基线；失败/暂停时保留旧 content_sig/git_head 以便重新触发增量
     d.prepare(`
-      UPDATE repo SET git_head=?, git_branch=?, content_sig=?, git_sync_state='ok',
-        trigger_hash=?, trigger_message=?, last_generated_at=datetime('now') WHERE id=?
-    `).run(head, branch, sig, trigger?.hash ?? head, trigger?.subject ?? "", r.id);
+      UPDATE repo SET pending_sig=?, pending_head=?, git_branch=?, git_sync_state='ok',
+        trigger_hash=?, trigger_message=? WHERE id=?
+    `).run(sig, head, branch, trigger?.hash ?? head, trigger?.subject ?? "", r.id);
     publish({ type: "repo:update", repoId: r.id, status: "generating" });
     publish({ type: "job:update", jobId, status: "queued", progress: {} });
     console.log(`[scheduler] auto-enhance repo ${r.id}: ${head.slice(0, 8)} ${trigger?.subject ?? ""}`);
@@ -176,23 +177,26 @@ async function executeJob(jobId: number) {
     const next = steps.find((s) => s.status !== "done" && s.status !== "cancelled");
     if (!next) break; // 全部完成
     const job2 = d.prepare("SELECT * FROM job WHERE id=?").get(jobId) as unknown as JobRow | undefined;
-    if (!job2) break;
+    if (!job2 || job2.status === "cancelled") return; // 用户取消：不能继续跑步骤或标记为 done
     const outcome = await executeStep(job2, next);
     if (outcome === "pause" || outcome === "abort") return; // waiting_quota / needs_attention：任务挂起
     // continue → 回到循环重试该步（瞬时重试 / 模型已切换）
   }
 
+  const jobFinal = d.prepare("SELECT status FROM job WHERE id=?").get(jobId) as { status: string } | undefined;
+  if (!jobFinal || jobFinal.status === "cancelled") return;
   touch("job", jobId, { status: "done" });
-  const repoRow = d.prepare("SELECT id, source_type, local_path FROM repo WHERE id=?").get(job.repo_id) as
-    | { id: number; source_type?: string; local_path: string | null }
+  const repoRow = d.prepare("SELECT id, source_type, local_path, pending_sig, pending_head FROM repo WHERE id=?").get(job.repo_id) as
+    | { id: number; source_type?: string; local_path: string | null; pending_sig: string | null; pending_head: string | null }
     | undefined;
   const finalPath = repoRow ? repoPath(repoRow) : "";
   if (finalPath) {
     const { head, branch, sig } = repoSignature(finalPath);
-    d.prepare("UPDATE repo SET status='ready', git_head=?, git_branch=?, content_sig=?, git_sync_state='ok', last_generated_at=datetime('now') WHERE id=?")
-      .run(head, branch, sig, job.repo_id);
+    d.prepare(`UPDATE repo SET status='ready', git_head=?, git_branch=?, content_sig=?,
+      pending_sig=NULL, pending_head=NULL, git_sync_state='ok', last_generated_at=datetime('now') WHERE id=?`)
+      .run(repoRow?.pending_head ?? head, branch, repoRow?.pending_sig ?? sig, job.repo_id);
   } else {
-    d.prepare("UPDATE repo SET status='ready' WHERE id=?").run(job.repo_id);
+    d.prepare("UPDATE repo SET status='ready', pending_sig=NULL, pending_head=NULL WHERE id=?").run(job.repo_id);
   }
   jobEvent(jobId, "done");
   publish({ type: "repo:update", repoId: job.repo_id, status: "ready" });

@@ -77,10 +77,6 @@ export function App() {
   const [accent, setAccentState] = useState<AccentKey>(currentAccent());
   const [eventLog, setEventLog] = useState<{ time: string; text: string }[]>([]);
   const [appVersion, setAppVersion] = useState<string>("");
-  useEffect(() => {
-    if (!isDesktop()) return;
-    getVersion().then((v) => setAppVersion(v)).catch(() => {});
-  }, []);
   const [updateState, setUpdateState] = useState<
     | { phase: "idle" }
     | { phase: "checking" }
@@ -89,6 +85,43 @@ export function App() {
     | { phase: "downloading"; progress: DownloadProgress }
     | { phase: "error"; message: string }
   >({ phase: "idle" });
+
+  const checkUpdate = useCallback(async (auto = false) => {
+    if (!isDesktop()) {
+      if (!auto) toast.info(t("update.desktopOnly"), { description: t("update.desktopOnlyHint") });
+      return;
+    }
+    setUpdateState({ phase: "checking" });
+    try {
+      const info = await checkForUpdate();
+      if (!info) {
+        setUpdateState({ phase: "up-to-date" });
+        if (!auto) toast.success(t("update.upToDate"), { description: t("update.upToDateHint") });
+        return;
+      }
+      setUpdateState({ phase: "available", info });
+      toast.info(t("update.foundToast", { version: info.version }));
+    } catch (e) {
+      setUpdateState({ phase: "error", message: (e as Error).message });
+      if (!auto) toast.error(t("update.checkFailed"), { description: (e as Error).message });
+    }
+  }, [t]);
+
+  const installUpdate = useCallback(async () => {
+    setUpdateState({ phase: "downloading", progress: { downloaded: 0, total: null } });
+    try {
+      await downloadAndInstall((progress) => setUpdateState({ phase: "downloading", progress }));
+    } catch (e) {
+      setUpdateState({ phase: "error", message: (e as Error).message });
+      toast.error(t("update.installFailed"), { description: (e as Error).message });
+    }
+  }, [t]);
+
+  useEffect(() => {
+    if (!isDesktop()) return;
+    getVersion().then((v) => setAppVersion(v)).catch(() => {});
+    void checkUpdate(true);
+  }, [checkUpdate]);
 
   const refreshRepos = useCallback(async (autoSelect = true) => {
     try {
@@ -132,13 +165,14 @@ export function App() {
   };
 
   useEffect(() => {
-    let close = () => {};
+    let disposer: (() => void) | undefined;
     let cancelled = false;
-    openEvents((ev) => {
-      const t = ev.type as string;
+    void openEvents((ev) => {
+      if (cancelled) return;
+      const evType = ev.type as string;
       // SSE 刷新只更新列表，不自动切换当前视图（否则删除当前库后会被另一个库抢占）
-      if (t === "repo:update" || t === "job:update") void refreshRepos(false);
-      if (t === "job:update") {
+      if (evType === "repo:update" || evType === "job:update") void refreshRepos(false);
+      if (evType === "job:update") {
         const detail = ev.detail as string | undefined;
         const status = ev.status as string;
         if (detail && ["waiting_quota", "model_expired", "error", "done"].includes(status)) {
@@ -147,19 +181,25 @@ export function App() {
           else toast.error(status === "model_expired" ? t("toast.modelExpired") : t("toast.jobFailed"), { description: detail, duration: 10000 });
         }
       }
-      if (t === "step:update" && ev.detail) {
+      if (evType === "step:update" && ev.detail) {
         setEventLog((prev) => [
           ...prev.slice(-9),
           { time: new Date().toLocaleTimeString(), text: String(ev.detail).slice(0, 200) },
         ]);
       }
-      if (t === "model:update") {
+      if (evType === "model:update") {
         const note = ev.note as string | undefined;
         if (note) toast.info(t("toast.modelChanged"), { description: note });
       }
+    }).then((close) => {
+      if (cancelled) close();
+      else disposer = close;
     });
-    return close;
-  }, [refreshRepos]);
+    return () => {
+      cancelled = true;
+      disposer?.();
+    };
+  }, [refreshRepos, t]);
 
   // 快捷键：/ 检索、? 帮助（输入框内不拦截）
   useEffect(() => {
@@ -431,6 +471,59 @@ export function App() {
             </div>
             <p className="text-[11px] text-muted-foreground">{t("theme.hint")}</p>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={updateState.phase !== "idle" && updateState.phase !== "checking"}
+        onOpenChange={(v) => !v && setUpdateState({ phase: "idle" })}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Download className="size-4" />
+              {updateState.phase === "available"
+                ? t("update.availableTitle", { version: updateState.info.version })
+                : updateState.phase === "downloading"
+                  ? t("update.downloadingTitle")
+                  : updateState.phase === "up-to-date"
+                    ? t("update.upToDate")
+                    : t("update.checkFailed")}
+            </DialogTitle>
+            <DialogDescription>
+              {updateState.phase === "available"
+                ? t("update.availableDesc", { current: updateState.info.currentVersion })
+                : updateState.phase === "downloading"
+                  ? t("update.willRestart")
+                  : updateState.phase === "up-to-date"
+                    ? t("update.upToDateHint")
+                    : updateState.message || t("update.checkFailed")}
+            </DialogDescription>
+          </DialogHeader>
+          {updateState.phase === "downloading" && (
+            <div className="space-y-2">
+              <Progress
+                value={updateState.progress.total
+                  ? Math.min(100, Math.round(updateState.progress.downloaded / updateState.progress.total * 100))
+                  : 0}
+              />
+              <p className="text-xs text-muted-foreground font-mono">
+                {fmtBytes(updateState.progress.downloaded)}
+                {updateState.progress.total ? ` / ${fmtBytes(updateState.progress.total)}` : ""}
+              </p>
+            </div>
+          )}
+          <DialogFooter>
+            {updateState.phase === "available" && (
+              <>
+                <Button variant="ghost" onClick={() => setUpdateState({ phase: "idle" })}>{t("common.close")}</Button>
+                <Button onClick={() => void installUpdate()}>{t("update.downloadInstall")}</Button>
+              </>
+            )}
+            {updateState.phase !== "available" && (
+              <Button onClick={() => setUpdateState({ phase: "idle" })}>{t("common.close")}</Button>
+            )}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

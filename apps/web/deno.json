@@ -38,7 +38,7 @@
     "@radix-ui/react-slot": "npm:@radix-ui/react-slot@^1.5.4",
     "@tailwindcss/vite": "npm:@tailwindcss/vite@^4.3.5",
     "tailwindcss": "npm:tailwindcss@^4.3.5",
-    "vite": "npm:vite@^8.4.5",
+    "vite": "npm:vite@^8.4.6",
     "i18next": "npm:i18next@^27.2.16",
     "react-i18next": "npm:react-i18next@^18.0.4",
     "@tauri-apps/plugin-http": "npm:@tauri-apps/plugin-http@^2.10.0",
