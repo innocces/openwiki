@@ -111,7 +111,7 @@ async function handleInner(req: Request): Promise<Response> {
     if (path === "/api/info" && method === "GET") {
       const oc = await serviceStatus();
       return json({
-        app: "openwiki-server", "version": "0.1.49",
+        app: "openwiki-server", "version": "0.1.50",
         opencode: oc,
         quotaNote: "免费额度每日 00:00 UTC 重置（以实测错误为准）",
       });
@@ -505,8 +505,12 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
       const { repoId, question, model, lang, deep } = await req.json() as {
         repoId: number; question: string; model?: string; lang?: "zh" | "en"; hardRules?: string[]; deep?: boolean;
       };
-      if (!repoId || !question?.trim()) return json({ error: "repoId 与 question 必填" }, 400);
-      const repo = db().prepare("SELECT name FROM repo WHERE id=?").get(repoId) as { name: string } | undefined;
+      if (repoId === undefined || repoId === null || repoId < 0 || !question?.trim()) {
+        return json({ error: "repoId 与 question 必填" }, 400);
+      }
+      const allRepos = repoId === 0;
+      const repo = allRepos ? { name: "全部知识库" } :
+        (db().prepare("SELECT name FROM repo WHERE id=?").get(repoId) as { name: string } | undefined);
       if (!repo) return json({ error: "repo not found" }, 404);
       const enc = new TextEncoder();
       const send = (e: unknown) => enc.encode(JSON.stringify(e) + "\n");
@@ -514,22 +518,29 @@ pre{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}code{font-fa
         async start(controller) {
           try {
             controller.enqueue(send({ type: "stage", key: "retrieve", text: "检索知识库…" }));
-            const hits = await searchRepo(repoId, question, 12);
+            const hits = allRepos ? await searchAll(question, 12) : await searchRepo(repoId, question, 12);
             controller.enqueue(send({
               type: "hits",
-              hits: hits.map((h) => ({ path: h.path, score: h.score, preview: h.content.slice(0, 240) })),
+              hits: hits.map((h) => ({
+                path: h.path, score: h.score, preview: h.content.slice(0, 240), repoName: h.repoName,
+              })),
             }));
             controller.enqueue(send({ type: "stage", key: "thinking", text: "模型分析中…" }));
-            const m = model || repoModel(repoId) || getSetting("recommended_model") || "";
+            const m = model || (!allRepos ? repoModel(repoId) : "") || getSetting("recommended_model") || "";
             if (!m) throw new Error("无可用模型");
+            const label = (h: { path: string; repoName?: string }) =>
+              `[${allRepos && h.repoName ? `${h.repoName}/` : ""}${h.path}]`;
             const answer = await answerQuestion(m, repo.name, question,
-              hits.map((h) => `[${h.path}]\n${h.content}`).join("\n---\n"),
+              hits.map((h) => `${label(h)}\n${h.content}`).join("\n---\n"),
               lang === "en" ? "en" : "zh",
               (e) => {
                 if (e.kind === "status" && e.text) controller.enqueue(send({ type: "thought", text: e.text }));
               },
-              await qaHardRules(repoId), Boolean(deep));
-            controller.enqueue(send({ type: "answer", answer, sources: hits.map((h) => h.path) }));
+              allRepos ? [] : await qaHardRules(repoId), Boolean(deep));
+            controller.enqueue(send({
+              type: "answer", answer,
+              sources: hits.map((h) => `${allRepos && h.repoName ? `${h.repoName}/` : ""}${h.path}`),
+            }));
           } catch (e) {
             controller.enqueue(send({ type: "error", text: (e as Error).message }));
           } finally {

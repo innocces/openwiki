@@ -13,7 +13,7 @@ import {
 } from "../components/ui/select.tsx";
 
 interface Message { role: "user" | "assistant"; text: string; sources?: string[]; deep?: boolean }
-interface Hit { path: string; score: number; preview: string }
+interface Hit { path: string; score: number; preview: string; repoName?: string }
 
 const historyKey = (repoId: number) => `openwiki-ask-${repoId}`;
 
@@ -40,6 +40,10 @@ export function AskView({ repos }: { repos: Repo[] }) {
   // 根据该知识库的实际页面动态生成示例问题
   useEffect(() => {
     if (repoId < 0) { setSamples([]); return; }
+    if (repoId === 0) {
+      setSamples([t("ask.sample1"), t("ask.sample2"), t("ask.sample3")]);
+      return;
+    }
     void api<{ pages: { title: string; title_en?: string | null; status: string }[] }>(
       `/api/repos/${repoId}`,
     ).then((d) => {
@@ -126,14 +130,14 @@ export function AskView({ repos }: { repos: Repo[] }) {
               const md = messages.map((m) => `## ${m.role === "user" ? t("ask.you") : t("ask.assistant")}\n\n${m.text}`).join("\n\n---\n\n");
               const url = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
               const a = document.createElement("a");
-              a.href = url; a.download = `openwiki-ask-${repoId}.md`; a.click();
+              a.href = url; a.download = `openwiki-ask-${repoId === 0 ? "all" : repoId}.md`; a.click();
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             }}>
               <Download className="size-3.5" />{t("ask.export")}
             </Button>
             <Button variant="outline" size="sm" onClick={() => {
               setMessages([]);
-              if (repoId > 0) localStorage.removeItem(historyKey(repoId));
+              if (repoId >= 0) localStorage.removeItem(historyKey(repoId));
             }}>
               <Trash2 />{t("ask.clear")}
             </Button>
@@ -147,6 +151,7 @@ export function AskView({ repos }: { repos: Repo[] }) {
             <SelectValue placeholder={repos.length ? t("ask.pickRepo") : t("ask.noRepo")} />
           </SelectTrigger>
           <SelectContent>
+            {repos.length > 1 && <SelectItem value="0">{t("search.allRepos")}</SelectItem>}
             {repos.map((r) => (
               <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
             ))}
@@ -213,7 +218,10 @@ export function AskView({ repos }: { repos: Repo[] }) {
               {hits.slice(0, 4).map((h) => (
                 <div key={h.path} className="flex items-start gap-2 pl-5">
                   <FileText className="mt-0.5 size-3 shrink-0" />
-                  <span className="min-w-0"><code className="text-primary">{h.path}</code> <span className="opacity-70">{h.preview.slice(0, 90)}…</span></span>
+                  <span className="min-w-0">
+                    {h.repoName && <Badge variant="secondary" className="mr-1 text-[10px]">{h.repoName}</Badge>}
+                    <code className="text-primary">{h.path}</code> <span className="opacity-70">{h.preview.slice(0, 90)}…</span>
+                  </span>
                 </div>
               ))}
               {thoughts.length > 0 && (
